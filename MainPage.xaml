@@ -125,6 +125,7 @@
                     <DataTemplate x:DataType="model:GameEntry">
                         <Button
                             Click="GameTile_Click"
+                            RightTapped="GameTile_RightTapped"
                             Width="180"
                             Height="164"
                             Padding="0"
@@ -135,12 +136,6 @@
                             CornerRadius="9"
                             HorizontalContentAlignment="Stretch"
                             VerticalContentAlignment="Stretch">
-                            <Button.ContextFlyout>
-                                <MenuFlyout>
-                                    <MenuFlyoutItem Text="Edit Game" Tag="{Binding}" Click="EditGameMenuItem_Click" />
-                                    <MenuFlyoutItem Text="Remove from Library" Tag="{Binding}" Click="RemoveGameMenuItem_Click" />
-                                </MenuFlyout>
-                            </Button.ContextFlyout>
                             <StackPanel Spacing="0">
                                 <Border Height="105" Background="#FF303236" CornerRadius="8,8,0,0">
                                     <Grid>

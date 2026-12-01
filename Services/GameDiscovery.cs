@@ -19,10 +19,10 @@ public static class GameDiscovery
     {
         HashSet<string> steamRoots = new(StringComparer.OrdinalIgnoreCase);
 
-        AddSteamRoot(steamRoots, Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) as string);
-        AddSteamRoot(steamRoots, Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "InstallPath", null) as string);
-        AddSteamRoot(steamRoots, Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Valve\Steam", "InstallPath", null) as string);
-        AddSteamRoot(steamRoots, Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Valve\Steam", "InstallPath", null) as string);
+        AddRegistrySteamRoot(steamRoots, @"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath");
+        AddRegistrySteamRoot(steamRoots, @"HKEY_CURRENT_USER\Software\Valve\Steam", "InstallPath");
+        AddRegistrySteamRoot(steamRoots, @"HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Valve\Steam", "InstallPath");
+        AddRegistrySteamRoot(steamRoots, @"HKEY_LOCAL_MACHINE\SOFTWARE\Valve\Steam", "InstallPath");
         AddSteamRoot(steamRoots, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Steam"));
         AddSteamRoot(steamRoots, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Steam"));
 
@@ -43,13 +43,13 @@ public static class GameDiscovery
             {
                 string content = File.ReadAllText(libraryFile);
 
-                foreach (Match match in Regex.Matches(content, "\"path\"\\s*\"(?<path>[^\"]+)\"", RegexOptions.IgnoreCase))
+                foreach (Match match in Regex.Matches(content, "\"path\"\s*\"(?<path>[^\"]+)\"", RegexOptions.IgnoreCase))
                 {
                     AddSteamRoot(libraries, UnescapeVdf(match.Groups["path"].Value));
                 }
 
                 // Older libraryfolders.vdf files store a library path directly under its numeric key.
-                foreach (Match match in Regex.Matches(content, "\"\\d+\"\\s*\"(?<path>[A-Za-z]:\\\\[^\"]+)\"", RegexOptions.IgnoreCase))
+                foreach (Match match in Regex.Matches(content, "\"\\d+\"\s*\"(?<path>[A-Za-z]:\\\\[^\"]+)\"", RegexOptions.IgnoreCase))
                 {
                     AddSteamRoot(libraries, UnescapeVdf(match.Groups["path"].Value));
                 }
@@ -94,8 +94,7 @@ public static class GameDiscovery
 
                     if (string.IsNullOrWhiteSpace(appId)
                         || string.IsNullOrWhiteSpace(title)
-                        || string.IsNullOrWhiteSpace(installDirectory)
-                        || !importedAppIds.Add(appId))
+                        || string.IsNullOrWhiteSpace(installDirectory))
                     {
                         continue;
                     }
@@ -113,7 +112,7 @@ public static class GameDiscovery
 
                     string installPath = Path.Combine(steamAppsDirectory, "common", installDirectory);
 
-                    if (!Directory.Exists(installPath))
+                    if (!Directory.Exists(installPath) || !importedAppIds.Add(appId))
                     {
                         continue;
                     }
@@ -222,6 +221,18 @@ public static class GameDiscovery
         }
     }
 
+    private static void AddRegistrySteamRoot(HashSet<string> roots, string registryPath, string valueName)
+    {
+        try
+        {
+            AddSteamRoot(roots, Registry.GetValue(registryPath, valueName, null) as string);
+        }
+        catch
+        {
+            // Registry access can be restricted; try the other known Steam locations.
+        }
+    }
+
     private static void AddSteamRoot(HashSet<string> roots, string? path)
     {
         if (string.IsNullOrWhiteSpace(path))
@@ -248,7 +259,7 @@ public static class GameDiscovery
     {
         Match match = Regex.Match(
             content,
-            $"\"{Regex.Escape(key)}\"\\s*\"(?<value>[^\"]*)\"",
+            $"\"{Regex.Escape(key)}\"\s*\"(?<value>[^\"]*)\"",
             RegexOptions.IgnoreCase);
 
         return match.Success ? UnescapeVdf(match.Groups["value"].Value) : null;

@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.IO;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media.Imaging;
 using CrossroadsGameLauncher.Models;
 using CrossroadsGameLauncher.Services;
@@ -21,6 +22,7 @@ public sealed partial class MainPage : Page
     public MainPage()
     {
         InitializeComponent();
+        UpdateLibraryDisplay();
         Loaded += MainPage_Loaded;
     }
 
@@ -59,9 +61,9 @@ public sealed partial class MainPage : Page
             return;
         }
 
-        if (Games.Any(existing => SameExecutable(existing.ExecutablePath, game.ExecutablePath)))
+        if (Games.Any(existing => IsDuplicate(existing, game)))
         {
-            await ShowMessageAsync("Game already in your library", "That executable is already in Crossroads.");
+            await ShowMessageAsync("Game already in your library", "That game or executable is already in Crossroads.");
             return;
         }
 
@@ -135,6 +137,33 @@ public sealed partial class MainPage : Page
         }
     }
 
+    private void GameTile_RightTapped(object sender, RightTappedRoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement element || element.DataContext is not GameEntry game)
+        {
+            return;
+        }
+
+        MenuFlyout flyout = new();
+        MenuFlyoutItem editItem = new()
+        {
+            Text = "Edit Game",
+            Tag = game
+        };
+        MenuFlyoutItem removeItem = new()
+        {
+            Text = "Remove from Library",
+            Tag = game
+        };
+
+        editItem.Click += EditGameMenuItem_Click;
+        removeItem.Click += RemoveGameMenuItem_Click;
+        flyout.Items.Add(editItem);
+        flyout.Items.Add(removeItem);
+        flyout.ShowAt(element, e.GetPosition(element));
+        e.Handled = true;
+    }
+
     private async void EditGameMenuItem_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not MenuFlyoutItem menuItem || menuItem.Tag is not GameEntry existing)
@@ -149,9 +178,9 @@ public sealed partial class MainPage : Page
             return;
         }
 
-        if (Games.Any(game => game.Id != existing.Id && SameExecutable(game.ExecutablePath, edited.ExecutablePath)))
+        if (Games.Any(game => game.Id != existing.Id && IsDuplicate(game, edited)))
         {
-            await ShowMessageAsync("Game already in your library", "That executable belongs to another game in Crossroads.");
+            await ShowMessageAsync("Game already in your library", "That game or executable belongs to another entry in Crossroads.");
             return;
         }
 
@@ -315,16 +344,21 @@ public sealed partial class MainPage : Page
             return null;
         }
 
+        string executablePath = executableBox.Text.Trim();
+        string? installLocation = existing is not null && existing.Platform != "Manual"
+            ? existing.InstallLocation
+            : Path.GetDirectoryName(executablePath);
+
         return new GameEntry
         {
             Id = existing?.Id ?? Guid.NewGuid().ToString("N"),
             Title = titleBox.Text.Trim(),
-            ExecutablePath = executableBox.Text.Trim(),
+            ExecutablePath = executablePath,
             Platform = existing?.Platform ?? "Manual",
             AppId = existing?.AppId,
             LaunchNamespace = existing?.LaunchNamespace,
             CatalogItemId = existing?.CatalogItemId,
-            InstallLocation = existing?.InstallLocation
+            InstallLocation = installLocation
         };
     }
 
@@ -370,7 +404,14 @@ public sealed partial class MainPage : Page
             return true;
         }
 
-        return SameExecutable(existing.ExecutablePath, candidate.ExecutablePath);
+        if (SameExecutable(existing.ExecutablePath, candidate.ExecutablePath)
+            || SameExecutable(existing.InstallLocation ?? "", candidate.InstallLocation ?? ""))
+        {
+            return true;
+        }
+
+        return IsFileInside(existing.ExecutablePath, candidate.InstallLocation)
+               || IsFileInside(candidate.ExecutablePath, existing.InstallLocation);
     }
 
     private static bool SameExecutable(string first, string second)
@@ -389,6 +430,28 @@ public sealed partial class MainPage : Page
         catch
         {
             return string.Equals(first, second, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    private static bool IsFileInside(string filePath, string? directoryPath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath) || string.IsNullOrWhiteSpace(directoryPath))
+        {
+            return false;
+        }
+
+        try
+        {
+            string fullFilePath = Path.GetFullPath(filePath);
+            string fullDirectoryPath = Path.GetFullPath(directoryPath)
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                + Path.DirectorySeparatorChar;
+
+            return fullFilePath.StartsWith(fullDirectoryPath, StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
         }
     }
 
