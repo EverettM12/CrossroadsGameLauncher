@@ -34,6 +34,11 @@ public sealed partial class MainPage : Page
         NavigateToPage("Home");
     }
 
+    private void AchievementsTabButton_Click(object sender, RoutedEventArgs e)
+    {
+        NavigateToPage("Achievements");
+    }
+
     private void ToolsTabButton_Click(object sender, RoutedEventArgs e)
     {
         NavigateToPage("Tools");
@@ -52,11 +57,13 @@ public sealed partial class MainPage : Page
     private void NavigateToPage(string pageName)
     {
         HomePagePanel.Visibility = pageName == "Home" ? Visibility.Visible : Visibility.Collapsed;
+        AchievementsPagePanel.Visibility = pageName == "Achievements" ? Visibility.Visible : Visibility.Collapsed;
         ToolsPagePanel.Visibility = pageName == "Tools" ? Visibility.Visible : Visibility.Collapsed;
         ConsoleInfoPagePanel.Visibility = pageName == "ConsoleInfo" ? Visibility.Visible : Visibility.Collapsed;
         OptionsPagePanel.Visibility = pageName == "Options" ? Visibility.Visible : Visibility.Collapsed;
 
         SetNavigationTab(HomeTabButton, HomeTabIndicator, pageName == "Home");
+        SetNavigationTab(AchievementsTabButton, AchievementsTabIndicator, pageName == "Achievements");
         SetNavigationTab(ToolsTabButton, ToolsTabIndicator, pageName == "Tools");
         SetNavigationTab(ConsoleInfoTabButton, ConsoleInfoTabIndicator, pageName == "ConsoleInfo");
         SetNavigationTab(OptionsTabButton, OptionsTabIndicator, pageName == "Options");
@@ -64,6 +71,10 @@ public sealed partial class MainPage : Page
         if (pageName == "ConsoleInfo")
         {
             UpdateConsoleInfoDisplay();
+        }
+        else if (pageName == "Achievements" && AchievementCardsPanel.Children.Count == 0)
+        {
+            _ = RefreshAchievementsAsync();
         }
     }
 
@@ -368,6 +379,299 @@ public sealed partial class MainPage : Page
                 _preferences.IncludeLuaToolsGames,
                 _preferences.LuaToolsDirectory),
             "all saved locations");
+    }
+
+    private async void ConfigureAchievementsButton_Click(object sender, RoutedEventArgs e)
+    {
+        TextBox steamIdBox = new()
+        {
+            Header = "SteamID64",
+            Text = _preferences.SteamId64,
+            PlaceholderText = "7656119..."
+        };
+
+        PasswordBox apiKeyBox = new()
+        {
+            Header = "Steam Web API key",
+            Password = SteamAchievementCredentialStore.GetApiKey() ?? "",
+            PlaceholderText = "Paste your API key"
+        };
+
+        TextBlock explanation = new()
+        {
+            Text = "Steam achievements require your 64-bit SteamID and a Steam Web API key. The key is stored in Windows Credential Locker. Your Steam profile and game details must be visible to the API.",
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = 12,
+            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SecondaryTextBrush"]
+        };
+
+        HyperlinkButton keyLink = new()
+        {
+            Content = "Steam Web API key",
+            NavigateUri = new Uri("https://steamcommunity.com/dev/apikey")
+        };
+
+        StackPanel content = new()
+        {
+            Width = 460,
+            Spacing = 12
+        };
+        content.Children.Add(explanation);
+        content.Children.Add(steamIdBox);
+        content.Children.Add(apiKeyBox);
+        content.Children.Add(keyLink);
+
+        ContentDialog dialog = new()
+        {
+            Title = "Achievement Account Settings",
+            Content = content,
+            PrimaryButtonText = "Save",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = XamlRoot
+        };
+
+        ContentDialogResult result = await dialog.ShowAsync();
+        if (result != ContentDialogResult.Primary)
+        {
+            return;
+        }
+
+        string steamId = steamIdBox.Text.Trim();
+        if (!string.IsNullOrWhiteSpace(steamId)
+            && (steamId.Length != 17 || !steamId.All(char.IsDigit)))
+        {
+            await ShowMessageAsync("Invalid SteamID64", "Enter the 17-digit SteamID64 for your account.");
+            return;
+        }
+
+        _preferences.SteamId64 = steamId;
+        SteamAchievementCredentialStore.SaveApiKey(apiKeyBox.Password);
+        await SavePreferencesAsync();
+        StatusText.Text = "Achievement account settings saved.";
+
+        if (AchievementsPagePanel.Visibility == Visibility.Visible)
+        {
+            await RefreshAchievementsAsync();
+        }
+    }
+
+    private async void RefreshAchievementsButton_Click(object sender, RoutedEventArgs e)
+    {
+        await RefreshAchievementsAsync();
+    }
+
+    private async Task RefreshAchievementsAsync()
+    {
+        AchievementCardsPanel.Children.Clear();
+
+        List<GameEntry> achievementGames = Games
+            .Where(game => game.Platform.Equals("Steam", StringComparison.OrdinalIgnoreCase)
+                           || game.Platform.Equals("LuaTools", StringComparison.OrdinalIgnoreCase)
+                           || game.Platform.Equals("Epic", StringComparison.OrdinalIgnoreCase))
+            .OrderBy(game => game.Title, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (achievementGames.Count == 0)
+        {
+            AchievementCardsPanel.Children.Add(CreateAchievementNotice(
+                "No supported games in your library",
+                "Scan your Steam and Epic libraries first. Other manually added games are not included."));
+            return;
+        }
+
+        string? apiKey = SteamAchievementCredentialStore.GetApiKey();
+        bool hasSteamGames = achievementGames.Any(game =>
+            game.Platform.Equals("Steam", StringComparison.OrdinalIgnoreCase)
+            || game.Platform.Equals("LuaTools", StringComparison.OrdinalIgnoreCase));
+
+        if (hasSteamGames && (string.IsNullOrWhiteSpace(apiKey) || string.IsNullOrWhiteSpace(_preferences.SteamId64)))
+        {
+            AchievementCardsPanel.Children.Add(CreateAchievementNotice(
+                "Connect your Steam account",
+                "Open Options → Achievement Account Settings and enter your SteamID64 and Steam Web API key to load Steam achievement progress."));
+        }
+
+        foreach (GameEntry game in achievementGames)
+        {
+            if (game.Platform.Equals("Epic", StringComparison.OrdinalIgnoreCase))
+            {
+                AchievementCardsPanel.Children.Add(CreateAchievementNotice(
+                    game.Title + " · Epic Games",
+                    "Epic achievements cannot be read from the local install manifest. Epic requires an authenticated EOS player session and game-specific achievement configuration; completion is not assumed."));
+                continue;
+            }
+
+            game.AchievementCompletionBadge = "";
+            if (string.IsNullOrWhiteSpace(apiKey) || string.IsNullOrWhiteSpace(_preferences.SteamId64))
+            {
+                continue;
+            }
+
+            Border loadingCard = CreateAchievementCard(game.Title, "Loading achievements…");
+            AchievementCardsPanel.Children.Add(loadingCard);
+
+            try
+            {
+                SteamGameAchievements data = await SteamAchievementService.GetGameAchievementsAsync(
+                    game.AppId ?? "",
+                    _preferences.SteamId64,
+                    apiKey);
+
+                bool isComplete = data.TotalCount > 0 && data.UnlockedCount == data.TotalCount;
+                game.AchievementCompletionBadge = isComplete ? "★" : "";
+
+                StackPanel cardContent = (StackPanel)loadingCard.Child;
+                cardContent.Children.Clear();
+                cardContent.Children.Add(CreateAchievementHeader(
+                    game.Title,
+                    isComplete,
+                    data.TotalCount > 0
+                        ? data.UnlockedCount + " / " + data.TotalCount + " unlocked"
+                        : data.Status));
+
+                if (data.Achievements.Count == 0)
+                {
+                    cardContent.Children.Add(new TextBlock
+                    {
+                        Text = data.Status,
+                        TextWrapping = TextWrapping.Wrap,
+                        FontSize = 12,
+                        Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SecondaryTextBrush"]
+                    });
+                    continue;
+                }
+
+                cardContent.Children.Add(new ProgressBar
+                {
+                    Minimum = 0,
+                    Maximum = Math.Max(1, data.TotalCount),
+                    Value = data.UnlockedCount,
+                    Height = 5,
+                    Margin = new Thickness(0, 8, 0, 10)
+                });
+
+                foreach (SteamAchievement achievement in data.Achievements)
+                {
+                    Grid row = new() { ColumnSpacing = 12, Margin = new Thickness(0, 5, 0, 5) };
+                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+                    row.Children.Add(new FontIcon
+                    {
+                        Glyph = achievement.IsUnlocked ? "\uE73E" : "\uE785",
+                        FontSize = 16,
+                        Foreground = achievement.IsUnlocked
+                            ? (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["NavigationAccentBrush"]
+                            : (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["MutedBrush"],
+                        VerticalAlignment = VerticalAlignment.Center
+                    });
+
+                    StackPanel detail = new() { Spacing = 2 };
+                    detail.Children.Add(new TextBlock
+                    {
+                        Text = achievement.Name,
+                        FontSize = 13,
+                        FontWeight = FontWeights.SemiBold,
+                        Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["PrimaryTextBrush"]
+                    });
+
+                    if (!string.IsNullOrWhiteSpace(achievement.Description))
+                    {
+                        detail.Children.Add(new TextBlock
+                        {
+                            Text = achievement.Description,
+                            FontSize = 11,
+                            TextWrapping = TextWrapping.Wrap,
+                            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SecondaryTextBrush"]
+                        });
+                    }
+
+                    Grid.SetColumn(detail, 1);
+                    row.Children.Add(detail);
+                    cardContent.Children.Add(row);
+                }
+            }
+            catch (Exception exception)
+            {
+                StackPanel cardContent = (StackPanel)loadingCard.Child;
+                cardContent.Children.Clear();
+                cardContent.Children.Add(CreateAchievementHeader(game.Title, false, "Unavailable"));
+                cardContent.Children.Add(new TextBlock
+                {
+                    Text = exception.Message,
+                    TextWrapping = TextWrapping.Wrap,
+                    FontSize = 12,
+                    Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SecondaryTextBrush"]
+                });
+            }
+        }
+
+        RefreshVisibleGames();
+    }
+
+    private Border CreateAchievementNotice(string title, string message)
+    {
+        return CreateAchievementCard(title, message);
+    }
+
+    private Border CreateAchievementCard(string title, string summary)
+    {
+        Border border = new()
+        {
+            Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SurfaceBrush"],
+            BorderBrush = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["BorderBrush"],
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(16),
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+
+        StackPanel content = new() { Spacing = 8 };
+        content.Children.Add(CreateAchievementHeader(title, false, summary));
+        border.Child = content;
+        return border;
+    }
+
+    private StackPanel CreateAchievementHeader(string title, bool completed, string summary)
+    {
+        Grid header = new() { ColumnSpacing = 12 };
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        header.Children.Add(new TextBlock
+        {
+            Text = title,
+            FontSize = 15,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["PrimaryTextBrush"]
+        });
+
+        StackPanel right = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
+        if (completed)
+        {
+            right.Children.Add(new FontIcon
+            {
+                Glyph = "\uE734",
+                FontSize = 17,
+                Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["NavigationAccentBrush"]
+            });
+        }
+
+        right.Children.Add(new TextBlock
+        {
+            Text = summary,
+            FontSize = 12,
+            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SecondaryTextBrush"],
+            VerticalAlignment = VerticalAlignment.Center
+        });
+
+        Grid.SetColumn(right, 1);
+        header.Children.Add(right);
+
+        StackPanel result = new() { Spacing = 8 };
+        result.Children.Add(header);
+        return result;
     }
 
     private async void AppSettingsButton_Click(object sender, RoutedEventArgs e)
