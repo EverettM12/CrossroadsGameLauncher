@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace CrossroadsGameLauncher.Models;
 
 public sealed class GameEntry
@@ -23,4 +25,7 @@ public sealed class GameEntry
 
     public string? ArtworkPath { get; set; }
     public string? ArtworkSource { get; set; }
+
+    [JsonIgnore]
+    public string AchievementCompletionBadge { get; set; } = "";
 }
