@@ -41,11 +41,6 @@ public sealed partial class MainPage : Page
         {
             _preferences = await AppPreferencesStore.LoadAsync();
 
-            if (_preferences.HasDismissedWelcomeHeader)
-            {
-                WelcomeHeader.Visibility = Visibility.Collapsed;
-            }
-
             List<GameEntry> savedGames = await GameLibraryStore.LoadAsync();
 
             foreach (GameEntry game in savedGames)
@@ -54,11 +49,6 @@ public sealed partial class MainPage : Page
             }
 
             RefreshVisibleGames();
-
-            if (ArtworkService.HasConfiguredProvider)
-            {
-                _ = CacheMissingArtworkAsync(Games.ToList());
-            }
         }
         catch (Exception exception)
         {
@@ -68,24 +58,7 @@ public sealed partial class MainPage : Page
 
     private void LibrarySearchBox_TextChanged(object sender, TextChangedEventArgs e)
     {
-        if (!string.IsNullOrWhiteSpace(LibrarySearchBox.Text))
-        {
-            DismissWelcomeHeader();
-        }
-
         RefreshVisibleGames();
-    }
-
-    private void DismissWelcomeHeader()
-    {
-        if (_preferences.HasDismissedWelcomeHeader)
-        {
-            return;
-        }
-
-        _preferences.HasDismissedWelcomeHeader = true;
-        WelcomeHeader.Visibility = Visibility.Collapsed;
-        _ = SavePreferencesAsync();
     }
 
     private async Task SavePreferencesAsync()
@@ -102,7 +75,6 @@ public sealed partial class MainPage : Page
 
     private async void AddGameButton_Click(object sender, RoutedEventArgs e)
     {
-        DismissWelcomeHeader();
 
         GameEntry? game = await ShowGameDialogAsync();
 
@@ -120,18 +92,15 @@ public sealed partial class MainPage : Page
         Games.Add(game);
         RefreshVisibleGames();
         await SaveLibraryAsync();
-        _ = CacheMissingArtworkAsync(new List<GameEntry> { game });
     }
 
     private async void ScanButton_Click(object sender, RoutedEventArgs e)
     {
-        DismissWelcomeHeader();
         await RunScanAsync(GameDiscovery.DiscoverInstalledGames, "Steam and Epic");
     }
 
     private async void ScanFolderButton_Click(object sender, RoutedEventArgs e)
     {
-        DismissWelcomeHeader();
 
         try
         {
@@ -169,7 +138,6 @@ public sealed partial class MainPage : Page
         {
             List<GameEntry> discoveredGames = await Task.Run(scanAction);
             int addedCount = 0;
-            List<GameEntry> addedGames = [];
 
             foreach (GameEntry discovered in discoveredGames)
             {
@@ -185,7 +153,6 @@ public sealed partial class MainPage : Page
                 }
 
                 Games.Add(discovered);
-                addedGames.Add(discovered);
                 addedCount++;
             }
 
@@ -196,11 +163,6 @@ public sealed partial class MainPage : Page
             }
 
             StatusText.Text = "Added " + addedCount + " of " + discoveredGames.Count + " discovered games.";
-
-            if (addedGames.Count > 0)
-            {
-                _ = CacheMissingArtworkAsync(addedGames);
-            }
 
             await ShowMessageAsync(
                 "Scan complete",
@@ -257,30 +219,22 @@ public sealed partial class MainPage : Page
 
     private async void ConfigureArtworkButton_Click(object sender, RoutedEventArgs e)
     {
-        TextBox igdbClientIdBox = new()
-        {
-            Header = "Twitch Client ID",
-            Text = ArtworkService.GetIgdbClientId() ?? "",
-            PlaceholderText = "Optional"
-        };
-
-        PasswordBox igdbClientSecretBox = new()
-        {
-            Header = "Twitch Client Secret",
-            Password = ArtworkService.GetIgdbClientSecret() ?? "",
-            PlaceholderText = "Optional"
-        };
-
-        PasswordBox steamGridDbKeyBox = new()
+        PasswordBox apiKeyBox = new()
         {
             Header = "SteamGridDB API Key",
-            Password = ArtworkService.GetSteamGridDbKey() ?? "",
-            PlaceholderText = "Optional"
+            Password = ArtworkService.GetApiKey() ?? "",
+            PlaceholderText = "Paste your API key"
+        };
+
+        HyperlinkButton getKeyButton = new()
+        {
+            Content = "Get a SteamGridDB API key",
+            NavigateUri = new Uri("https://www.steamgriddb.com/profile/preferences/api")
         };
 
         TextBlock description = new()
         {
-            Text = "SteamGridDB is checked first. IGDB is used as a fallback. Add either provider or both. Credentials are stored in Windows Credential Locker; they are not written to the game library file.",
+            Text = "Crossroads uses SteamGridDB only. Artwork is never changed automatically; choose a cover yourself from a game's right-click menu. Your API key is stored in Windows Credential Locker.",
             TextWrapping = TextWrapping.Wrap,
             FontSize = 12,
             Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SecondaryTextBrush"]
@@ -293,30 +247,17 @@ public sealed partial class MainPage : Page
         };
 
         content.Children.Add(description);
-        content.Children.Add(steamGridDbKeyBox);
-        content.Children.Add(igdbClientIdBox);
-        content.Children.Add(igdbClientSecretBox);
+        content.Children.Add(apiKeyBox);
+        content.Children.Add(getKeyButton);
 
         ContentDialog dialog = new()
         {
-            Title = "Artwork API Settings",
+            Title = "SteamGridDB Settings",
             Content = content,
             PrimaryButtonText = "Save",
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Primary,
             XamlRoot = XamlRoot
-        };
-
-        dialog.PrimaryButtonClick += (_, args) =>
-        {
-            bool hasClientId = !string.IsNullOrWhiteSpace(igdbClientIdBox.Text);
-            bool hasClientSecret = !string.IsNullOrWhiteSpace(igdbClientSecretBox.Password);
-
-            if (hasClientId != hasClientSecret)
-            {
-                description.Text = "Enter both Twitch fields for IGDB, or leave both blank.";
-                args.Cancel = true;
-            }
         };
 
         ContentDialogResult result = await dialog.ShowAsync();
@@ -326,17 +267,11 @@ public sealed partial class MainPage : Page
             return;
         }
 
-        ArtworkService.SaveCredentials(
-            steamGridDbKeyBox.Password,
-            igdbClientIdBox.Text,
-            igdbClientSecretBox.Password);
+        ArtworkService.SaveApiKey(apiKeyBox.Password);
 
-        StatusText.Text = "Artwork settings saved.";
-
-        if (ArtworkService.HasConfiguredProvider)
-        {
-            _ = CacheMissingArtworkAsync(Games.ToList());
-        }
+        StatusText.Text = string.IsNullOrWhiteSpace(apiKeyBox.Password)
+            ? "SteamGridDB key cleared."
+            : "SteamGridDB settings saved.";
     }
 
     private async void GameTile_Click(object sender, RoutedEventArgs e)
@@ -366,9 +301,9 @@ public sealed partial class MainPage : Page
 
         MenuFlyout flyout = new();
 
-        MenuFlyoutItem findArtworkItem = new()
+        MenuFlyoutItem chooseArtworkItem = new()
         {
-            Text = "Find Artwork Online",
+            Text = "Choose SteamGridDB Artwork",
             Tag = game
         };
 
@@ -390,12 +325,12 @@ public sealed partial class MainPage : Page
             Tag = game
         };
 
-        findArtworkItem.Click += FindArtworkMenuItem_Click;
+        chooseArtworkItem.Click += ChooseSteamGridDbArtworkMenuItem_Click;
         customImageItem.Click += CustomImageMenuItem_Click;
         editItem.Click += EditGameMenuItem_Click;
         removeItem.Click += RemoveGameMenuItem_Click;
 
-        flyout.Items.Add(findArtworkItem);
+        flyout.Items.Add(chooseArtworkItem);
         flyout.Items.Add(customImageItem);
         flyout.Items.Add(new MenuFlyoutSeparator());
         flyout.Items.Add(editItem);
@@ -405,14 +340,14 @@ public sealed partial class MainPage : Page
         e.Handled = true;
     }
 
-    private async void FindArtworkMenuItem_Click(object sender, RoutedEventArgs e)
+    private async void ChooseSteamGridDbArtworkMenuItem_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not MenuFlyoutItem menuItem || menuItem.Tag is not GameEntry game)
         {
             return;
         }
 
-        await DownloadArtworkForGameAsync(game, true);
+        await ChooseSteamGridDbArtworkAsync(game);
     }
 
     private async void CustomImageMenuItem_Click(object sender, RoutedEventArgs e)
@@ -474,40 +409,76 @@ public sealed partial class MainPage : Page
         }
     }
 
-    private async Task DownloadArtworkForGameAsync(GameEntry game, bool replaceExisting)
+    private async Task ChooseSteamGridDbArtworkAsync(GameEntry game)
     {
-        if (!ArtworkService.HasConfiguredProvider)
+        if (!ArtworkService.HasApiKey())
         {
             await ShowMessageAsync(
-                "Artwork services are not configured",
-                "Open the library menu and choose Artwork API Settings to add a SteamGridDB key or IGDB Twitch application credentials.");
+                "SteamGridDB is not configured",
+                "Open the library menu and choose SteamGridDB Artwork Settings to add your API key.");
             return;
         }
 
-        StatusText.Text = "Finding artwork for " + game.Title + "…";
         ScanProgress.IsActive = true;
+        StatusText.Text = "Searching SteamGridDB…";
 
         try
         {
-            ArtworkResult? result = await ArtworkService.CacheArtworkAsync(game, replaceExisting);
+            List<SteamGridDbGame> gameMatches = await ArtworkService.SearchGamesAsync(game.Title);
 
-            if (result is null)
+            if (gameMatches.Count == 0)
             {
                 await ShowMessageAsync(
-                    "No artwork found",
-                    "No exact match with available cover artwork was found. You can set a custom image from your computer.");
+                    "No SteamGridDB match",
+                    "SteamGridDB did not return a matching game. You can keep the current image or set a custom one.");
                 return;
             }
 
-            game.ArtworkPath = result.Path;
-            game.ArtworkSource = result.Source;
+            SteamGridDbGame? selectedGame = await ChooseSteamGridDbGameAsync(gameMatches);
+
+            if (selectedGame is null)
+            {
+                return;
+            }
+
+            StatusText.Text = "Loading available covers…";
+            List<SteamGridDbArtwork> artworkChoices = await ArtworkService.GetGridArtworkAsync(selectedGame.Id);
+
+            if (artworkChoices.Count == 0)
+            {
+                await ShowMessageAsync(
+                    "No covers available",
+                    "SteamGridDB has no static 600×900 covers for this game.");
+                return;
+            }
+
+            SteamGridDbArtwork? selectedArtwork = await ChooseSteamGridDbArtworkAsync(
+                selectedGame,
+                artworkChoices);
+
+            if (selectedArtwork is null)
+            {
+                return;
+            }
+
+            StatusText.Text = "Caching selected artwork…";
+
+            ArtworkCacheResult cachedArtwork = await ArtworkService.DownloadSelectedArtworkAsync(
+                game.Id,
+                selectedArtwork);
+
+            game.ArtworkPath = cachedArtwork.Path;
+            game.ArtworkSource = cachedArtwork.Source;
+
             RefreshVisibleGames();
             await SaveLibraryAsync();
-            StatusText.Text = "Artwork saved from " + result.Source + ".";
+
+            StatusText.Text = "Artwork updated from SteamGridDB.";
         }
         catch (Exception exception)
         {
-            await ShowMessageAsync("Artwork could not be downloaded", exception.Message);
+            await ShowMessageAsync("SteamGridDB artwork could not be loaded", exception.Message);
+            StatusText.Text = "SteamGridDB search failed.";
         }
         finally
         {
@@ -515,41 +486,239 @@ public sealed partial class MainPage : Page
         }
     }
 
-    private async Task CacheMissingArtworkAsync(IEnumerable<GameEntry> gamesToCheck)
+    private async Task<SteamGridDbGame?> ChooseSteamGridDbGameAsync(List<SteamGridDbGame> gameMatches)
     {
-        if (!ArtworkService.HasConfiguredProvider)
+        if (gameMatches.Count == 1)
         {
-            return;
+            return gameMatches[0];
         }
 
-        foreach (GameEntry game in gamesToCheck)
+        SteamGridDbGame? selectedGame = null;
+
+        StackPanel choices = new()
         {
-            if (string.Equals(game.ArtworkSource, "Custom", StringComparison.OrdinalIgnoreCase)
-                || (!string.IsNullOrWhiteSpace(game.ArtworkPath) && File.Exists(game.ArtworkPath)))
+            Spacing = 7,
+            Width = 470
+        };
+
+        choices.Children.Add(new TextBlock
+        {
+            Text = "Choose the correct SteamGridDB game entry.",
+            TextWrapping = TextWrapping.Wrap,
+            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SecondaryTextBrush"]
+        });
+
+        ContentDialog dialog = new()
+        {
+            Title = "Choose a game",
+            Content = new ScrollViewer
             {
-                continue;
+                Content = choices,
+                MaxHeight = 440,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+            },
+            CloseButtonText = "Cancel",
+            XamlRoot = XamlRoot
+        };
+
+        foreach (SteamGridDbGame candidate in gameMatches)
+        {
+            Button candidateButton = new()
+            {
+                Content = candidate.Name,
+                HorizontalContentAlignment = HorizontalAlignment.Left,
+                Padding = new Thickness(12, 10, 12, 10),
+                Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SurfaceBrush"],
+                Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["PrimaryTextBrush"],
+                BorderBrush = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["BorderBrush"],
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(6)
+            };
+
+            candidateButton.Click += (_, _) =>
+            {
+                selectedGame = candidate;
+                dialog.Hide();
+            };
+
+            choices.Children.Add(candidateButton);
+        }
+
+        await dialog.ShowAsync();
+        return selectedGame;
+    }
+
+    private async Task<SteamGridDbArtwork?> ChooseSteamGridDbArtworkAsync(
+        SteamGridDbGame selectedGame,
+        List<SteamGridDbArtwork> artworkChoices)
+    {
+        SteamGridDbArtwork? selectedArtwork = null;
+
+        Grid artworkGrid = new()
+        {
+            ColumnSpacing = 12,
+            RowSpacing = 14,
+            Padding = new Thickness(4)
+        };
+
+        const int columnCount = 3;
+
+        for (int column = 0; column < columnCount; column++)
+        {
+            artworkGrid.ColumnDefinitions.Add(new ColumnDefinition
+            {
+                Width = new GridLength(1, GridUnitType.Star)
+            });
+        }
+
+        int rowCount = (int)Math.Ceiling(artworkChoices.Count / (double)columnCount);
+
+        for (int row = 0; row < rowCount; row++)
+        {
+            artworkGrid.RowDefinitions.Add(new RowDefinition
+            {
+                Height = GridLength.Auto
+            });
+        }
+
+        ContentDialog dialog = new()
+        {
+            Title = "Choose artwork — " + selectedGame.Name,
+            CloseButtonText = "Cancel",
+            XamlRoot = XamlRoot
+        };
+
+        StackPanel header = new()
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 12
+        };
+
+        Button openPageButton = new()
+        {
+            Content = "Open SteamGridDB page",
+            Padding = new Thickness(12, 7, 12, 7)
+        };
+
+        openPageButton.Click += async (_, _) =>
+        {
+            try
+            {
+                bool opened = await Windows.System.Launcher.LaunchUriAsync(new Uri(selectedGame.PageUrl));
+
+                if (!opened)
+                {
+                    await ShowMessageAsync(
+                        "Browser could not be opened",
+                        "Windows could not open the SteamGridDB page.");
+                }
             }
+            catch (Exception exception)
+            {
+                await ShowMessageAsync("Browser could not be opened", exception.Message);
+            }
+        };
+
+        header.Children.Add(openPageButton);
+        header.Children.Add(new TextBlock
+        {
+            Text = "Select a cover to replace this game's current image.",
+            VerticalAlignment = VerticalAlignment.Center,
+            TextWrapping = TextWrapping.Wrap,
+            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SecondaryTextBrush"]
+        });
+
+        StackPanel dialogContent = new()
+        {
+            Spacing = 12
+        };
+
+        dialogContent.Children.Add(header);
+        dialogContent.Children.Add(artworkGrid);
+
+        dialog.Content = new ScrollViewer
+        {
+            Content = dialogContent,
+            Width = 590,
+            MaxHeight = 570,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+        };
+
+        for (int index = 0; index < artworkChoices.Count; index++)
+        {
+            SteamGridDbArtwork choice = artworkChoices[index];
+
+            StackPanel tileContent = new()
+            {
+                Spacing = 5,
+                HorizontalAlignment = HorizontalAlignment.Center
+            };
+
+            Image preview = new()
+            {
+                Width = 150,
+                Height = 225,
+                Stretch = Stretch.Uniform,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            };
 
             try
             {
-                ArtworkResult? result = await ArtworkService.CacheArtworkAsync(game);
-
-                if (result is null)
-                {
-                    continue;
-                }
-
-                game.ArtworkPath = result.Path;
-                game.ArtworkSource = result.Source;
-
-                RefreshVisibleGames();
-                await SaveLibraryAsync();
+                preview.Source = new BitmapImage(new Uri(choice.ThumbnailUrl));
             }
             catch
             {
-                // Missing or unavailable provider artwork should not affect the library.
+                // Keep the text tile selectable if a thumbnail fails.
             }
+
+            tileContent.Children.Add(preview);
+            tileContent.Children.Add(new TextBlock
+            {
+                Text = choice.Style,
+                FontSize = 11,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                HorizontalTextAlignment = TextAlignment.Center,
+                Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["PrimaryTextBrush"]
+            });
+
+            tileContent.Children.Add(new TextBlock
+            {
+                Text = string.IsNullOrWhiteSpace(choice.Author) ? "SteamGridDB" : choice.Author,
+                FontSize = 10,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                HorizontalTextAlignment = TextAlignment.Center,
+                Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SecondaryTextBrush"]
+            });
+
+            Button artworkButton = new()
+            {
+                Content = tileContent,
+                Width = 178,
+                MinHeight = 265,
+                Padding = new Thickness(8),
+                Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SurfaceBrush"],
+                Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["PrimaryTextBrush"],
+                BorderBrush = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["BorderBrush"],
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(7),
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                VerticalContentAlignment = VerticalAlignment.Stretch
+            };
+
+            artworkButton.Click += (_, _) =>
+            {
+                selectedArtwork = choice;
+                dialog.Hide();
+            };
+
+            Grid.SetRow(artworkButton, index / columnCount);
+            Grid.SetColumn(artworkButton, index % columnCount);
+            artworkGrid.Children.Add(artworkButton);
         }
+
+        await dialog.ShowAsync();
+        return selectedArtwork;
     }
 
     private async void EditGameMenuItem_Click(object sender, RoutedEventArgs e)
@@ -580,11 +749,6 @@ public sealed partial class MainPage : Page
             RefreshVisibleGames();
             await SaveLibraryAsync();
 
-            if (string.IsNullOrWhiteSpace(edited.ArtworkPath)
-                || !File.Exists(edited.ArtworkPath))
-            {
-                _ = CacheMissingArtworkAsync(new List<GameEntry> { edited });
-            }
         }
     }
 

@@ -23,10 +23,21 @@ public static class CredentialStore
 
     public static void Save(string userName, string? password)
     {
-        PasswordVault vault = new();
+        Remove(userName);
 
+        if (!string.IsNullOrWhiteSpace(password))
+        {
+            PasswordVault vault = new();
+            vault.Add(new PasswordCredential(ResourceName, userName, password.Trim()));
+        }
+    }
+
+    public static void Remove(string userName)
+    {
         try
         {
+            PasswordVault vault = new();
+
             foreach (PasswordCredential existing in vault.FindAllByResource(ResourceName))
             {
                 if (string.Equals(existing.UserName, userName, StringComparison.OrdinalIgnoreCase))
@@ -37,12 +48,7 @@ public static class CredentialStore
         }
         catch
         {
-            // There may not be an existing credential for this name.
-        }
-
-        if (!string.IsNullOrWhiteSpace(password))
-        {
-            vault.Add(new PasswordCredential(ResourceName, userName, password.Trim()));
+            // No credential is stored under this name.
         }
     }
 }

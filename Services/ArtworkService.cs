@@ -1,12 +1,22 @@
-using System.Net;
 using System.Net.Http.Headers;
-using System.Text;
 using System.Text.Json;
-using CrossroadsGameLauncher.Models;
 
 namespace CrossroadsGameLauncher.Services;
 
-public sealed record ArtworkResult(string Path, string Source);
+public sealed record SteamGridDbGame(int Id, string Name)
+{
+    public string PageUrl => "https://www.steamgriddb.com/game/" + Id;
+}
+
+public sealed record SteamGridDbArtwork(
+    int Id,
+    string Url,
+    string ThumbnailUrl,
+    string Style,
+    string Author,
+    int Score);
+
+public sealed record ArtworkCacheResult(string Path, string Source);
 
 public static class ArtworkService
 {
@@ -15,112 +25,160 @@ public static class ArtworkService
         Timeout = TimeSpan.FromSeconds(25)
     };
 
-    private static readonly SemaphoreSlim IgdbTokenLock = new(1, 1);
-    private static string? _igdbAccessToken;
-    private static DateTimeOffset _igdbTokenExpiresAt;
+    private const string ApiBaseUrl = "https://www.steamgriddb.com/api/v2/";
+    private const int MaximumArtworkBytes = 20 * 1024 * 1024;
 
-    public static bool HasConfiguredProvider =>
-        !string.IsNullOrWhiteSpace(CredentialStore.Get("SteamGridDB"))
-        || (!string.IsNullOrWhiteSpace(CredentialStore.Get("IGDB.ClientId"))
-            && !string.IsNullOrWhiteSpace(CredentialStore.Get("IGDB.ClientSecret")));
-
-    public static string? GetSteamGridDbKey() => CredentialStore.Get("SteamGridDB");
-    public static string? GetIgdbClientId() => CredentialStore.Get("IGDB.ClientId");
-    public static string? GetIgdbClientSecret() => CredentialStore.Get("IGDB.ClientSecret");
-
-    public static void SaveCredentials(string? steamGridDbKey, string? igdbClientId, string? igdbClientSecret)
+    public static string? GetApiKey()
     {
-        CredentialStore.Save("SteamGridDB", steamGridDbKey);
-        CredentialStore.Save("IGDB.ClientId", igdbClientId);
-        CredentialStore.Save("IGDB.ClientSecret", igdbClientSecret);
-
-        _igdbAccessToken = null;
-        _igdbTokenExpiresAt = DateTimeOffset.MinValue;
+        return CredentialStore.Get("SteamGridDB");
     }
 
-    public static async Task<ArtworkResult?> CacheArtworkAsync(GameEntry game, bool replaceExisting = false)
+    public static bool HasApiKey()
     {
-        if (string.Equals(game.ArtworkSource, "Custom", StringComparison.OrdinalIgnoreCase))
+        return !string.IsNullOrWhiteSpace(GetApiKey());
+    }
+
+    public static void SaveApiKey(string? apiKey)
+    {
+        CredentialStore.Save("SteamGridDB", apiKey);
+
+        // Remove credentials from the retired IGDB/Twitch integration.
+        CredentialStore.Remove("IGDB.ClientId");
+        CredentialStore.Remove("IGDB.ClientSecret");
+    }
+
+    public static async Task<List<SteamGridDbGame>> SearchGamesAsync(string title)
+    {
+        string apiKey = GetRequiredApiKey();
+        string url = ApiBaseUrl + "search/autocomplete/" + Uri.EscapeDataString(title);
+
+        using HttpRequestMessage request = CreateAuthorizedRequest(url, apiKey);
+        using HttpResponseMessage response = await HttpClient.SendAsync(request);
+        await EnsureSuccessAsync(response);
+
+        using JsonDocument document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+
+        if (!document.RootElement.TryGetProperty("data", out JsonElement data)
+            || data.ValueKind != JsonValueKind.Array)
         {
-            return null;
+            return [];
         }
 
-        if (!replaceExisting
-            && !string.IsNullOrWhiteSpace(game.ArtworkPath)
-            && File.Exists(game.ArtworkPath))
+        List<SteamGridDbGame> results = [];
+
+        foreach (JsonElement item in data.EnumerateArray())
         {
-            return null;
-        }
-
-        string? imageUrl = null;
-        string source = "";
-
-        string? steamGridKey = GetSteamGridDbKey();
-
-        if (!string.IsNullOrWhiteSpace(steamGridKey))
-        {
-            imageUrl = await FindSteamGridDbImageAsync(game.Title, steamGridKey);
-
-            if (!string.IsNullOrWhiteSpace(imageUrl))
+            if (!item.TryGetProperty("id", out JsonElement idElement)
+                || !idElement.TryGetInt32(out int id))
             {
-                source = "SteamGridDB";
+                continue;
+            }
+
+            string? name = GetString(item, "name");
+
+            if (!string.IsNullOrWhiteSpace(name))
+            {
+                results.Add(new SteamGridDbGame(id, name));
+            }
+
+            if (results.Count >= 20)
+            {
+                break;
             }
         }
 
-        if (string.IsNullOrWhiteSpace(imageUrl))
-        {
-            string? clientId = GetIgdbClientId();
-            string? clientSecret = GetIgdbClientSecret();
+        return results;
+    }
 
-            if (!string.IsNullOrWhiteSpace(clientId) && !string.IsNullOrWhiteSpace(clientSecret))
+    public static async Task<List<SteamGridDbArtwork>> GetGridArtworkAsync(int gameId)
+    {
+        string apiKey = GetRequiredApiKey();
+
+        string url = ApiBaseUrl
+                     + "grids/game/"
+                     + gameId
+                     + "?dimensions=600x900&types=static&nsfw=false&limit=50";
+
+        using HttpRequestMessage request = CreateAuthorizedRequest(url, apiKey);
+        using HttpResponseMessage response = await HttpClient.SendAsync(request);
+        await EnsureSuccessAsync(response);
+
+        using JsonDocument document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+
+        if (!document.RootElement.TryGetProperty("data", out JsonElement data)
+            || data.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+
+        List<SteamGridDbArtwork> results = [];
+
+        foreach (JsonElement item in data.EnumerateArray())
+        {
+            string? imageUrl = GetString(item, "url");
+
+            if (string.IsNullOrWhiteSpace(imageUrl)
+                || !Uri.TryCreate(imageUrl, UriKind.Absolute, out Uri? parsedUri)
+                || parsedUri.Scheme != Uri.UriSchemeHttps)
             {
-                imageUrl = await FindIgdbImageAsync(game.Title, clientId, clientSecret);
-
-                if (!string.IsNullOrWhiteSpace(imageUrl))
-                {
-                    source = "IGDB";
-                }
+                continue;
             }
-        }
 
-        if (string.IsNullOrWhiteSpace(imageUrl))
-        {
-            return null;
-        }
+            string thumbnailUrl = GetString(item, "thumb") ?? imageUrl;
 
-        byte[] imageBytes;
-        string extension;
-
-        try
-        {
-            using HttpResponseMessage response = await HttpClient.GetAsync(
+            results.Add(new SteamGridDbArtwork(
+                GetInt32(item, "id"),
                 imageUrl,
-                HttpCompletionOption.ResponseHeadersRead);
+                thumbnailUrl,
+                GetString(item, "style") ?? "Artwork",
+                GetString(item, "author") ?? "SteamGridDB contributor",
+                GetInt32(item, "score")));
 
-            if (!response.IsSuccessStatusCode)
+            if (results.Count >= 50)
             {
-                return null;
+                break;
             }
-
-            if (response.Content.Headers.ContentLength is long length && length > 20 * 1024 * 1024)
-            {
-                return null;
-            }
-
-            imageBytes = await response.Content.ReadAsByteArrayAsync();
-
-            if (imageBytes.Length == 0 || imageBytes.Length > 20 * 1024 * 1024)
-            {
-                return null;
-            }
-
-            extension = GetImageExtension(response.Content.Headers.ContentType, imageUrl);
         }
-        catch
+
+        return results;
+    }
+
+    public static async Task<ArtworkCacheResult> DownloadSelectedArtworkAsync(
+        string gameId,
+        SteamGridDbArtwork artwork)
+    {
+        if (!Uri.TryCreate(artwork.Url, UriKind.Absolute, out Uri? uri)
+            || uri.Scheme != Uri.UriSchemeHttps)
         {
-            return null;
+            throw new InvalidOperationException("SteamGridDB returned an invalid artwork URL.");
         }
 
+        using HttpResponseMessage response = await HttpClient.GetAsync(
+            uri,
+            HttpCompletionOption.ResponseHeadersRead);
+
+        await EnsureSuccessAsync(response);
+
+        string? mediaType = response.Content.Headers.ContentType?.MediaType;
+
+        if (mediaType is null || !mediaType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("The selected SteamGridDB item is not an image.");
+        }
+
+        if (response.Content.Headers.ContentLength is long length && length > MaximumArtworkBytes)
+        {
+            throw new InvalidOperationException("The selected image is larger than the 20 MB cache limit.");
+        }
+
+        byte[] imageBytes = await response.Content.ReadAsByteArrayAsync();
+
+        if (imageBytes.Length == 0 || imageBytes.Length > MaximumArtworkBytes)
+        {
+            throw new InvalidOperationException("The selected image is empty or larger than the 20 MB cache limit.");
+        }
+
+        string extension = GetImageExtension(mediaType, uri);
         string artworkDirectory = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "Crossroads",
@@ -128,277 +186,73 @@ public static class ArtworkService
 
         Directory.CreateDirectory(artworkDirectory);
 
-        string fileName = Path.GetFileName(game.Id) + extension;
-        string destinationPath = Path.Combine(artworkDirectory, fileName);
+        // Keep each selected version as its own file so the previous image is
+        // preserved if the new download fails.
+        string destinationPath = Path.Combine(
+            artworkDirectory,
+            gameId + "-" + artwork.Id + "-" + Guid.NewGuid().ToString("N") + extension);
+
         string temporaryPath = destinationPath + ".tmp";
 
         await File.WriteAllBytesAsync(temporaryPath, imageBytes);
-        File.Move(temporaryPath, destinationPath, true);
+        File.Move(temporaryPath, destinationPath);
 
-        if (!string.IsNullOrWhiteSpace(game.ArtworkPath)
-            && !string.Equals(game.ArtworkPath, destinationPath, StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(game.ArtworkSource, "Custom", StringComparison.OrdinalIgnoreCase))
-        {
-            TryDeleteFile(game.ArtworkPath);
-        }
-
-        return new ArtworkResult(destinationPath, source);
+        return new ArtworkCacheResult(destinationPath, "SteamGridDB");
     }
 
-    private static async Task<string?> FindSteamGridDbImageAsync(string title, string apiKey)
+    private static HttpRequestMessage CreateAuthorizedRequest(string url, string apiKey)
     {
-        try
-        {
-            string searchUrl = "https://www.steamgriddb.com/api/v2/search/autocomplete/"
-                               + Uri.EscapeDataString(title);
-
-            using HttpRequestMessage searchRequest = new(HttpMethod.Get, searchUrl);
-            searchRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
-
-            using HttpResponseMessage searchResponse = await HttpClient.SendAsync(searchRequest);
-
-            if (searchResponse.StatusCode == HttpStatusCode.Unauthorized
-                || !searchResponse.IsSuccessStatusCode)
-            {
-                return null;
-            }
-
-            using JsonDocument searchDocument = JsonDocument.Parse(await searchResponse.Content.ReadAsStringAsync());
-
-            if (!searchDocument.RootElement.TryGetProperty("data", out JsonElement searchData)
-                || searchData.ValueKind != JsonValueKind.Array)
-            {
-                return null;
-            }
-
-            JsonElement matchedGame = default;
-            string normalizedTitle = NormalizeTitle(title);
-
-            foreach (JsonElement candidate in searchData.EnumerateArray())
-            {
-                string? candidateName = GetString(candidate, "name");
-
-                if (string.Equals(NormalizeTitle(candidateName ?? ""), normalizedTitle, StringComparison.Ordinal))
-                {
-                    matchedGame = candidate;
-                    break;
-                }
-            }
-
-            if (matchedGame.ValueKind != JsonValueKind.Object
-                || !matchedGame.TryGetProperty("id", out JsonElement gameId)
-                || !gameId.TryGetInt32(out int numericId))
-            {
-                return null;
-            }
-
-            string gridsUrl = "https://www.steamgriddb.com/api/v2/grids/game/"
-                              + numericId
-                              + "?dimensions=600x900&types=static&limit=1";
-
-            using HttpRequestMessage gridsRequest = new(HttpMethod.Get, gridsUrl);
-            gridsRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
-
-            using HttpResponseMessage gridsResponse = await HttpClient.SendAsync(gridsRequest);
-
-            if (!gridsResponse.IsSuccessStatusCode)
-            {
-                return null;
-            }
-
-            using JsonDocument gridsDocument = JsonDocument.Parse(await gridsResponse.Content.ReadAsStringAsync());
-
-            if (!gridsDocument.RootElement.TryGetProperty("data", out JsonElement gridsData)
-                || gridsData.ValueKind != JsonValueKind.Array
-                || gridsData.GetArrayLength() == 0)
-            {
-                return null;
-            }
-
-            return GetString(gridsData[0], "url");
-        }
-        catch
-        {
-            return null;
-        }
+        HttpRequestMessage request = new(HttpMethod.Get, url);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+        return request;
     }
 
-    private static async Task<string?> FindIgdbImageAsync(string title, string clientId, string clientSecret)
+    private static string GetRequiredApiKey()
     {
-        try
+        string? apiKey = GetApiKey();
+
+        if (string.IsNullOrWhiteSpace(apiKey))
         {
-            string? accessToken = await GetIgdbAccessTokenAsync(clientId, clientSecret);
-
-            if (string.IsNullOrWhiteSpace(accessToken))
-            {
-                return null;
-            }
-
-            string safeTitle = title.Replace("\\", " ", StringComparison.Ordinal)
-                .Replace("\"", " ", StringComparison.Ordinal)
-                .Trim();
-
-            string query = "search \"" + safeTitle + "\"; fields name,cover.image_id; limit 20;";
-
-            using HttpRequestMessage request = new(
-                HttpMethod.Post,
-                "https://api.igdb.com/v4/games");
-
-            request.Headers.Add("Client-ID", clientId);
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-            request.Content = new StringContent(query, Encoding.UTF8, "text/plain");
-
-            using HttpResponseMessage response = await HttpClient.SendAsync(request);
-
-            if (response.StatusCode == HttpStatusCode.Unauthorized)
-            {
-                _igdbAccessToken = null;
-                return null;
-            }
-
-            if (!response.IsSuccessStatusCode)
-            {
-                return null;
-            }
-
-            using JsonDocument document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-
-            if (document.RootElement.ValueKind != JsonValueKind.Array)
-            {
-                return null;
-            }
-
-            string normalizedTitle = NormalizeTitle(title);
-
-            foreach (JsonElement candidate in document.RootElement.EnumerateArray())
-            {
-                if (!string.Equals(
-                    NormalizeTitle(GetString(candidate, "name") ?? ""),
-                    normalizedTitle,
-                    StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
-                if (!candidate.TryGetProperty("cover", out JsonElement cover)
-                    || !cover.TryGetProperty("image_id", out JsonElement imageIdElement))
-                {
-                    continue;
-                }
-
-                string? imageId = imageIdElement.GetString();
-
-                if (!string.IsNullOrWhiteSpace(imageId))
-                {
-                    return "https://images.igdb.com/igdb/image/upload/t_cover_big/"
-                           + Uri.EscapeDataString(imageId)
-                           + ".jpg";
-                }
-            }
-        }
-        catch
-        {
-            return null;
+            throw new InvalidOperationException("Add your SteamGridDB API key in the library menu first.");
         }
 
-        return null;
+        return apiKey;
     }
 
-    private static async Task<string?> GetIgdbAccessTokenAsync(string clientId, string clientSecret)
+    private static async Task EnsureSuccessAsync(HttpResponseMessage response)
     {
-        if (!string.IsNullOrWhiteSpace(_igdbAccessToken)
-            && DateTimeOffset.UtcNow < _igdbTokenExpiresAt)
+        if (response.IsSuccessStatusCode)
         {
-            return _igdbAccessToken;
+            return;
         }
 
-        await IgdbTokenLock.WaitAsync();
-
-        try
+        if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized
+            || response.StatusCode == System.Net.HttpStatusCode.Forbidden)
         {
-            if (!string.IsNullOrWhiteSpace(_igdbAccessToken)
-                && DateTimeOffset.UtcNow < _igdbTokenExpiresAt)
-            {
-                return _igdbAccessToken;
-            }
-
-            using HttpRequestMessage request = new(
-                HttpMethod.Post,
-                "https://id.twitch.tv/oauth2/token");
-
-            request.Content = new FormUrlEncodedContent(new Dictionary<string, string>
-            {
-                ["client_id"] = clientId,
-                ["client_secret"] = clientSecret,
-                ["grant_type"] = "client_credentials"
-            });
-
-            using HttpResponseMessage response = await HttpClient.SendAsync(request);
-
-            if (!response.IsSuccessStatusCode)
-            {
-                return null;
-            }
-
-            using JsonDocument document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-
-            if (!document.RootElement.TryGetProperty("access_token", out JsonElement tokenElement)
-                || !document.RootElement.TryGetProperty("expires_in", out JsonElement expiresElement))
-            {
-                return null;
-            }
-
-            string? token = tokenElement.GetString();
-
-            if (string.IsNullOrWhiteSpace(token) || !expiresElement.TryGetInt32(out int expiresIn))
-            {
-                return null;
-            }
-
-            _igdbAccessToken = token;
-            _igdbTokenExpiresAt = DateTimeOffset.UtcNow.AddSeconds(Math.Max(60, expiresIn - 120));
-            return _igdbAccessToken;
+            throw new InvalidOperationException("SteamGridDB rejected the API key. Check it in Artwork Settings.");
         }
-        catch
+
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
         {
-            return null;
+            throw new InvalidOperationException("SteamGridDB did not find a matching game or artwork.");
         }
-        finally
-        {
-            IgdbTokenLock.Release();
-        }
+
+        throw new HttpRequestException(
+            "SteamGridDB returned HTTP " + (int)response.StatusCode + " (" + response.ReasonPhrase + ").");
     }
 
-    private static string GetImageExtension(MediaTypeHeaderValue? contentType, string imageUrl)
+    private static string GetImageExtension(string mediaType, Uri uri)
     {
-        string? mediaType = contentType?.MediaType?.ToLowerInvariant();
-
-        if (mediaType == "image/png")
+        return mediaType.ToLowerInvariant() switch
         {
-            return ".png";
-        }
-
-        if (mediaType == "image/webp")
-        {
-            return ".webp";
-        }
-
-        if (mediaType == "image/jpeg" || mediaType == "image/jpg")
-        {
-            return ".jpg";
-        }
-
-        string extension = Path.GetExtension(new Uri(imageUrl).AbsolutePath).ToLowerInvariant();
-
-        return extension is ".png" or ".webp" ? extension : ".jpg";
-    }
-
-    private static string NormalizeTitle(string title)
-    {
-        return new string(title
-            .Where(char.IsLetterOrDigit)
-            .Select(char.ToLowerInvariant)
-            .ToArray());
+            "image/png" => ".png",
+            "image/webp" => ".webp",
+            "image/jpeg" => ".jpg",
+            "image/jpg" => ".jpg",
+            _ => Path.GetExtension(uri.AbsolutePath).ToLowerInvariant() is ".png" or ".webp"
+                ? Path.GetExtension(uri.AbsolutePath).ToLowerInvariant()
+                : ".jpg"
+        };
     }
 
     private static string? GetString(JsonElement element, string propertyName)
@@ -409,18 +263,11 @@ public static class ArtworkService
             : null;
     }
 
-    private static void TryDeleteFile(string path)
+    private static int GetInt32(JsonElement element, string propertyName)
     {
-        try
-        {
-            if (File.Exists(path))
-            {
-                File.Delete(path);
-            }
-        }
-        catch
-        {
-            // A stale image cache file can be cleaned up later.
-        }
+        return element.TryGetProperty(propertyName, out JsonElement value)
+               && value.TryGetInt32(out int result)
+            ? result
+            : 0;
     }
 }
