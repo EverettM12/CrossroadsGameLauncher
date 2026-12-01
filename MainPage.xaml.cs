@@ -44,6 +44,11 @@ public sealed partial class MainPage : Page
             _preferences.ScanFolders ??= [];
             _preferences.IgnoredGamePaths ??= [];
 
+            if (string.IsNullOrWhiteSpace(_preferences.LuaToolsDirectory))
+            {
+                _preferences.LuaToolsDirectory = AppPreferences.DefaultLuaToolsDirectory;
+            }
+
             List<GameEntry> savedGames = await GameLibraryStore.LoadAsync();
             bool titleChanged = false;
             bool ignoredGameRemoved = false;
@@ -137,7 +142,11 @@ public sealed partial class MainPage : Page
 
     private async void ScanButton_Click(object sender, RoutedEventArgs e)
     {
-        await RunScanAsync(GameDiscovery.DiscoverInstalledGames, "Steam and Epic");
+        await RunScanAsync(
+            () => GameDiscovery.DiscoverInstalledGames(
+                _preferences.IncludeLuaToolsGames,
+                _preferences.LuaToolsDirectory),
+            "installed games");
     }
 
     private async void ScanFolderButton_Click(object sender, RoutedEventArgs e)
@@ -288,7 +297,10 @@ public sealed partial class MainPage : Page
     private async void RefreshButton_Click(object sender, RoutedEventArgs e)
     {
         await RunScanAsync(
-            () => GameDiscovery.DiscoverAllGames(_preferences.ScanFolders),
+            () => GameDiscovery.DiscoverAllGames(
+                _preferences.ScanFolders,
+                _preferences.IncludeLuaToolsGames,
+                _preferences.LuaToolsDirectory),
             "all saved locations");
     }
 
@@ -367,6 +379,98 @@ public sealed partial class MainPage : Page
 
         RefreshFolderRows();
         content.Children.Add(folderRows);
+
+        content.Children.Add(new TextBlock
+        {
+            Text = "LuaTools games",
+            FontSize = 15,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["PrimaryTextBrush"]
+        });
+
+        content.Children.Add(new TextBlock
+        {
+            Text = "When enabled, Crossroads reads .lua filenames from this folder and uses the numeric Steam AppID in each filename. These entries launch through Steam; Crossroads does not execute or modify the Lua files.",
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = 12,
+            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SecondaryTextBrush"]
+        });
+
+        CheckBox includeLuaToolsCheckBox = new()
+        {
+            Content = "Include LuaTools games when scanning",
+            IsChecked = _preferences.IncludeLuaToolsGames,
+            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["PrimaryTextBrush"]
+        };
+
+        includeLuaToolsCheckBox.Checked += async (_, _) =>
+        {
+            _preferences.IncludeLuaToolsGames = true;
+            await SavePreferencesAsync();
+            StatusText.Text = "LuaTools scanning enabled. Use Refresh to import its games.";
+        };
+
+        includeLuaToolsCheckBox.Unchecked += async (_, _) =>
+        {
+            _preferences.IncludeLuaToolsGames = false;
+            await SavePreferencesAsync();
+            StatusText.Text = "LuaTools scanning disabled.";
+        };
+
+        TextBox luaToolsDirectoryBox = new()
+        {
+            Header = "LuaTools plug-in folder",
+            Text = _preferences.LuaToolsDirectory,
+            IsReadOnly = true,
+            TextWrapping = TextWrapping.NoWrap
+        };
+
+        Button browseLuaToolsDirectoryButton = new()
+        {
+            Content = "Browse",
+            Padding = new Thickness(12, 8, 12, 8),
+            VerticalAlignment = VerticalAlignment.Bottom
+        };
+
+        browseLuaToolsDirectoryButton.Click += async (_, _) =>
+        {
+            try
+            {
+                FolderPicker picker = new();
+                picker.FileTypeFilter.Add("*");
+
+                if (App.MainWindow is not null)
+                {
+                    InitializeWithWindow.Initialize(picker, App.MainWindow.WindowHandle);
+                }
+
+                StorageFolder? folder = await picker.PickSingleFolderAsync();
+
+                if (folder is null)
+                {
+                    return;
+                }
+
+                _preferences.LuaToolsDirectory = Path.GetFullPath(folder.Path);
+                luaToolsDirectoryBox.Text = _preferences.LuaToolsDirectory;
+                await SavePreferencesAsync();
+                StatusText.Text = "LuaTools folder saved. Use Refresh to scan it.";
+            }
+            catch (Exception exception)
+            {
+                await ShowMessageAsync("LuaTools folder could not be set", exception.Message);
+            }
+        };
+
+        Grid luaToolsDirectoryRow = new() { ColumnSpacing = 8 };
+        luaToolsDirectoryRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        luaToolsDirectoryRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        luaToolsDirectoryRow.Children.Add(luaToolsDirectoryBox);
+        Grid.SetColumn(browseLuaToolsDirectoryButton, 1);
+        luaToolsDirectoryRow.Children.Add(browseLuaToolsDirectoryButton);
+
+        content.Children.Add(includeLuaToolsCheckBox);
+        content.Children.Add(luaToolsDirectoryRow);
 
         content.Children.Add(new TextBlock
         {
@@ -1746,8 +1850,14 @@ public sealed partial class MainPage : Page
                    && string.Equals(existing.LaunchArguments, candidate.LaunchArguments, StringComparison.Ordinal);
         }
 
+        bool existingIsSteamEntry = existing.Platform.Equals("Steam", StringComparison.OrdinalIgnoreCase)
+                                     || existing.Platform.Equals("LuaTools", StringComparison.OrdinalIgnoreCase);
+        bool candidateIsSteamEntry = candidate.Platform.Equals("Steam", StringComparison.OrdinalIgnoreCase)
+                                     || candidate.Platform.Equals("LuaTools", StringComparison.OrdinalIgnoreCase);
+
         if (!string.IsNullOrWhiteSpace(candidate.AppId)
-            && string.Equals(existing.Platform, candidate.Platform, StringComparison.OrdinalIgnoreCase)
+            && (string.Equals(existing.Platform, candidate.Platform, StringComparison.OrdinalIgnoreCase)
+                || (existingIsSteamEntry && candidateIsSteamEntry))
             && string.Equals(existing.AppId, candidate.AppId, StringComparison.OrdinalIgnoreCase))
         {
             return true;
