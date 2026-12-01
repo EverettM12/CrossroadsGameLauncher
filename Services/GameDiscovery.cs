@@ -19,6 +19,109 @@ public static class GameDiscovery
         return games;
     }
 
+    public static List<GameEntry> DiscoverFolder(string folderPath)
+    {
+        List<GameEntry> games = [];
+        Queue<string> folders = new();
+        HashSet<string> visitedFolders = new(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> visitedFiles = new(StringComparer.OrdinalIgnoreCase);
+
+        if (!Directory.Exists(folderPath))
+        {
+            throw new DirectoryNotFoundException("The selected folder could not be found.");
+        }
+
+        folders.Enqueue(Path.GetFullPath(folderPath));
+
+        while (folders.Count > 0)
+        {
+            string currentFolder = folders.Dequeue();
+
+            if (!visitedFolders.Add(currentFolder))
+            {
+                continue;
+            }
+
+            try
+            {
+                foreach (string subfolder in Directory.EnumerateDirectories(currentFolder))
+                {
+                    try
+                    {
+                        if ((File.GetAttributes(subfolder) & FileAttributes.ReparsePoint) == 0)
+                        {
+                            folders.Enqueue(subfolder);
+                        }
+                    }
+                    catch
+                    {
+                        // Skip inaccessible folders and directory links.
+                    }
+                }
+            }
+            catch
+            {
+                // Continue with any other folders already queued.
+            }
+
+            try
+            {
+                foreach (string filePath in Directory.EnumerateFiles(currentFolder))
+                {
+                    string extension = Path.GetExtension(filePath);
+
+                    if (!extension.Equals(".exe", StringComparison.OrdinalIgnoreCase)
+                        && !extension.Equals(".xci", StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    if (!visitedFiles.Add(filePath))
+                    {
+                        continue;
+                    }
+
+                    string fileName = Path.GetFileName(filePath);
+
+                    if (extension.Equals(".exe", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (fileName.Equals("Ryujinx.exe", StringComparison.OrdinalIgnoreCase)
+                            || fileName.StartsWith("unins", StringComparison.OrdinalIgnoreCase)
+                            || fileName.Contains("vcredist", StringComparison.OrdinalIgnoreCase)
+                            || fileName.Contains("crashreporter", StringComparison.OrdinalIgnoreCase))
+                        {
+                            continue;
+                        }
+
+                        games.Add(new GameEntry
+                        {
+                            Title = Path.GetFileNameWithoutExtension(filePath),
+                            ExecutablePath = filePath,
+                            Platform = "Folder",
+                            InstallLocation = currentFolder
+                        });
+                    }
+                    else
+                    {
+                        games.Add(new GameEntry
+                        {
+                            Title = Path.GetFileNameWithoutExtension(filePath),
+                            ExecutablePath = filePath,
+                            Platform = "Ryujinx",
+                            InstallLocation = currentFolder
+                        });
+                    }
+                }
+            }
+            catch
+            {
+                // Continue scanning the other queued folders.
+            }
+        }
+
+        return games;
+    }
+
     private static void DiscoverSteamGames(List<GameEntry> games)
     {
         HashSet<string> steamRoots = new(StringComparer.OrdinalIgnoreCase);
@@ -55,7 +158,6 @@ public static class GameDiscovery
                     }
                 }
 
-                // Older libraryfolders.vdf files store library paths directly under numeric keys.
                 foreach (Match match in Regex.Matches(
                     content,
                     @"""(?<index>\d+)""\s*""(?<path>[A-Za-z]:[^""]+)""",
@@ -66,7 +168,7 @@ public static class GameDiscovery
             }
             catch
             {
-                // One unreadable library list should not prevent scanning other locations.
+                // Continue with the other Steam libraries.
             }
         }
 
@@ -138,7 +240,7 @@ public static class GameDiscovery
                 }
                 catch
                 {
-                    // Ignore corrupt or inaccessible manifests and continue with the rest.
+                    // Ignore corrupt or inaccessible manifests.
                 }
             }
         }
@@ -226,7 +328,7 @@ public static class GameDiscovery
             }
             catch
             {
-                // Ignore corrupt or inaccessible manifests and continue with the rest.
+                // Ignore corrupt or inaccessible manifests.
             }
         }
     }
@@ -239,7 +341,7 @@ public static class GameDiscovery
         }
         catch
         {
-            // Registry access can be restricted; try the other known Steam locations.
+            // Registry access can be restricted.
         }
     }
 

@@ -7,71 +7,110 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
 
-    <Grid Background="{StaticResource AppBackgroundBrush}" Padding="32,24,32,28" RowSpacing="22">
+    <Grid Background="{StaticResource AppBackgroundBrush}" Padding="26,18,26,24" RowSpacing="17">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <Border
-            Grid.Row="0"
-            Background="{StaticResource SurfaceBrush}"
-            BorderBrush="{StaticResource BorderBrush}"
-            BorderThickness="1"
-            CornerRadius="10"
-            Padding="22,16">
-            <Grid ColumnSpacing="20">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-
-                <StackPanel Spacing="3" VerticalAlignment="Center">
-                    <TextBlock
-                        Text="Crossroads"
-                        FontSize="27"
-                        FontWeight="SemiBold"
-                        Foreground="{StaticResource PrimaryTextBrush}" />
-                    <TextBlock
-                        Text="Your games, in one place."
-                        FontSize="13"
-                        Foreground="{StaticResource SecondaryTextBrush}" />
-                </StackPanel>
-
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                    <Button
-                        x:Name="ScanButton"
-                        Content="Scan Steam &amp; Epic"
-                        Click="ScanButton_Click"
-                        Padding="15,9"
-                        Background="Transparent"
-                        Foreground="{StaticResource PrimaryTextBrush}"
-                        BorderBrush="{StaticResource BorderBrush}"
-                        BorderThickness="1"
-                        CornerRadius="7" />
-                    <Button
-                        x:Name="AddGameButton"
-                        Content="Add Game"
-                        Click="AddGameButton_Click"
-                        Padding="17,9"
-                        Background="{StaticResource AccentBrush}"
-                        Foreground="#FF2B2B2E"
-                        BorderThickness="0"
-                        CornerRadius="7" />
-                </StackPanel>
-            </Grid>
-        </Border>
-
-        <Grid Grid.Row="1" ColumnSpacing="12">
+        <Grid Grid.Row="0" ColumnSpacing="13">
             <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
+
+            <Button
+                x:Name="MenuButton"
+                Grid.Column="0"
+                Width="42"
+                Height="42"
+                Padding="0"
+                Background="{StaticResource SurfaceBrush}"
+                Foreground="{StaticResource PrimaryTextBrush}"
+                BorderBrush="{StaticResource BorderBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                AutomationProperties.Name="Library menu">
+                <FontIcon Glyph="&#xE700;" FontSize="17" />
+                <Button.Flyout>
+                    <MenuFlyout>
+                        <MenuFlyoutItem Text="Add Game" Click="AddGameButton_Click" />
+                        <MenuFlyoutSeparator />
+                        <MenuFlyoutItem Text="Scan Steam &amp; Epic" Click="ScanButton_Click" />
+                        <MenuFlyoutItem Text="Scan Folder" Click="ScanFolderButton_Click" />
+                        <MenuFlyoutSeparator />
+                        <MenuFlyoutItem Text="Set Ryujinx Executable" Click="SetRyujinxButton_Click" />
+                        <MenuFlyoutItem Text="Artwork API Settings" Click="ConfigureArtworkButton_Click" />
+                    </MenuFlyout>
+                </Button.Flyout>
+            </Button>
+
+            <TextBlock
+                Grid.Column="1"
+                Text="Crossroads"
+                FontSize="19"
+                FontWeight="SemiBold"
+                Foreground="{StaticResource PrimaryTextBrush}"
+                VerticalAlignment="Center" />
+
+            <TextBox
+                x:Name="LibrarySearchBox"
+                Grid.Column="2"
+                Width="270"
+                HorizontalAlignment="Right"
+                PlaceholderText="Search your library"
+                TextChanged="LibrarySearchBox_TextChanged"
+                VerticalAlignment="Center"
+                Background="{StaticResource SurfaceBrush}"
+                Foreground="{StaticResource PrimaryTextBrush}"
+                BorderBrush="{StaticResource BorderBrush}"
+                CornerRadius="7" />
+
+            <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
+                <ProgressRing x:Name="ScanProgress" Width="17" Height="17" IsActive="False" />
+                <TextBlock
+                    x:Name="StatusText"
+                    FontSize="12"
+                    Foreground="{StaticResource SecondaryTextBrush}"
+                    VerticalAlignment="Center"
+                    MaxWidth="220"
+                    TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+        </Grid>
+
+        <Border
+            x:Name="WelcomeHeader"
+            Grid.Row="1"
+            Background="{StaticResource SurfaceBrush}"
+            BorderBrush="{StaticResource BorderBrush}"
+            BorderThickness="1"
+            CornerRadius="10"
+            Padding="22,18">
+            <StackPanel Spacing="4">
+                <TextBlock
+                    Text="Your games, in one place."
+                    FontSize="23"
+                    FontWeight="SemiBold"
+                    Foreground="{StaticResource PrimaryTextBrush}" />
+                <TextBlock
+                    Text="A simple library for the games you have installed."
+                    FontSize="13"
+                    Foreground="{StaticResource SecondaryTextBrush}" />
+            </StackPanel>
+        </Border>
+
+        <Grid Grid.Row="2" ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
             <TextBlock
                 Text="Library"
-                FontSize="19"
+                FontSize="18"
                 FontWeight="SemiBold"
                 Foreground="{StaticResource PrimaryTextBrush}"
                 VerticalAlignment="Center" />
@@ -81,21 +120,13 @@
                 FontSize="13"
                 Foreground="{StaticResource MutedBrush}"
                 VerticalAlignment="Center"
-                Margin="8,2,0,0" />
-            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                <ProgressRing x:Name="ScanProgress" Width="17" Height="17" IsActive="False" />
-                <TextBlock
-                    x:Name="StatusText"
-                    FontSize="12"
-                    Foreground="{StaticResource SecondaryTextBrush}"
-                    VerticalAlignment="Center" />
-            </StackPanel>
+                Margin="7,2,0,0" />
         </Grid>
 
-        <Grid Grid.Row="2">
+        <Grid Grid.Row="3">
             <GridView
                 x:Name="GamesGrid"
-                ItemsSource="{x:Bind Games}"
+                ItemsSource="{x:Bind VisibleGames}"
                 SelectionMode="None"
                 IsItemClickEnabled="False"
                 IsTabStop="False"
@@ -107,7 +138,7 @@
                 ScrollViewer.VerticalScrollBarVisibility="Auto">
                 <GridView.ItemsPanel>
                     <ItemsPanelTemplate>
-                        <ItemsWrapGrid Orientation="Horizontal" ItemWidth="194" ItemHeight="174" />
+                        <ItemsWrapGrid Orientation="Horizontal" ItemWidth="210" ItemHeight="310" />
                     </ItemsPanelTemplate>
                 </GridView.ItemsPanel>
                 <GridView.ItemContainerStyle>
@@ -125,8 +156,8 @@
                         <Button
                             Click="GameTile_Click"
                             RightTapped="GameTile_RightTapped"
-                            Width="180"
-                            Height="164"
+                            Width="196"
+                            Height="300"
                             Padding="0"
                             Background="{StaticResource SurfaceBrush}"
                             Foreground="{StaticResource PrimaryTextBrush}"
@@ -136,11 +167,11 @@
                             HorizontalContentAlignment="Stretch"
                             VerticalContentAlignment="Stretch">
                             <StackPanel Spacing="0">
-                                <Border Height="105" Background="#FF303236" CornerRadius="8,8,0,0">
+                                <Border Height="250" Background="#FF303236" CornerRadius="8,8,0,0">
                                     <Grid>
                                         <FontIcon
                                             Glyph="&#xE7FC;"
-                                            FontSize="38"
+                                            FontSize="42"
                                             Foreground="{StaticResource AccentBrush}"
                                             HorizontalAlignment="Center"
                                             VerticalAlignment="Center" />
@@ -151,7 +182,7 @@
                                             VerticalAlignment="Stretch" />
                                     </Grid>
                                 </Border>
-                                <StackPanel Padding="11,9,11,8" Spacing="2">
+                                <Grid Height="49" Padding="11,7,11,7">
                                     <TextBlock
                                         Text="{Binding Title}"
                                         FontSize="13"
@@ -159,8 +190,9 @@
                                         Foreground="{StaticResource PrimaryTextBrush}"
                                         TextTrimming="CharacterEllipsis"
                                         MaxLines="2"
-                                        TextWrapping="Wrap" />
-                                </StackPanel>
+                                        TextWrapping="Wrap"
+                                        VerticalAlignment="Center" />
+                                </Grid>
                             </StackPanel>
                         </Button>
                     </DataTemplate>
@@ -172,20 +204,22 @@
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
                 Spacing="10"
-                MaxWidth="360">
+                MaxWidth="370">
                 <FontIcon
                     Glyph="&#xE7FC;"
-                    FontSize="40"
+                    FontSize="42"
                     Foreground="{StaticResource MutedBrush}"
                     HorizontalAlignment="Center" />
                 <TextBlock
+                    x:Name="EmptyStateTitle"
                     Text="Your library is empty"
                     FontSize="20"
                     FontWeight="SemiBold"
                     Foreground="{StaticResource PrimaryTextBrush}"
                     HorizontalAlignment="Center" />
                 <TextBlock
-                    Text="Add a game manually or scan your installed Steam and Epic games."
+                    x:Name="EmptyStateDescription"
+                    Text="Open the menu to add a game or scan your installed games."
                     FontSize="13"
                     Foreground="{StaticResource SecondaryTextBrush}"
                     TextAlignment="Center"
