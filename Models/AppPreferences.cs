@@ -8,6 +8,7 @@ public sealed class AppPreferences
     public bool IncludeLuaToolsGames { get; set; }
 
     public string LuaToolsDirectory { get; set; } = DefaultLuaToolsDirectory;
+    public string SteamId64 { get; set; } = "";
 
     public static string DefaultLuaToolsDirectory =>
         Path.Combine(
