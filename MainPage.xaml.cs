@@ -761,6 +761,9 @@ public sealed partial class MainPage : Page
     {
         SteamGridDbArtwork? selectedArtwork = null;
 
+        double pickerWidth = Math.Max(320, XamlRoot.Size.Width - 80);
+        double pickerHeight = Math.Max(240, XamlRoot.Size.Height - 80);
+
         Grid artworkGrid = new()
         {
             ColumnSpacing = 12,
@@ -791,6 +794,10 @@ public sealed partial class MainPage : Page
         ContentDialog dialog = new()
         {
             Title = "Choose artwork — " + selectedGame.Name,
+            Width = pickerWidth,
+            MaxWidth = pickerWidth,
+            Height = pickerHeight,
+            MaxHeight = pickerHeight,
             CloseButtonText = "Cancel",
             XamlRoot = XamlRoot
         };
@@ -835,7 +842,8 @@ public sealed partial class MainPage : Page
 
         StackPanel dialogContent = new()
         {
-            Spacing = 12
+            Spacing = 12,
+            Width = pickerWidth - 64
         };
 
         dialogContent.Children.Add(header);
@@ -844,8 +852,9 @@ public sealed partial class MainPage : Page
         dialog.Content = new ScrollViewer
         {
             Content = dialogContent,
-            Width = 590,
-            MaxHeight = 570,
+            Width = pickerWidth - 64,
+            Height = pickerHeight - 140,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto
         };
 
