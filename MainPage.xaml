@@ -40,7 +40,7 @@
                     <MenuFlyout Placement="Bottom">
                         <MenuFlyoutItem Text="Add Game" Click="AddGameButton_Click" />
                         <MenuFlyoutSeparator />
-                        <MenuFlyoutItem Text="Scan Steam &amp; Epic" Click="ScanButton_Click" />
+                        <MenuFlyoutItem Text="Scan Installed Games" Click="ScanButton_Click" />
                         <MenuFlyoutItem Text="Scan Folder" Click="ScanFolderButton_Click" />
                         <MenuFlyoutSeparator />
                         <MenuFlyoutItem Text="Set Ryujinx Executable" Click="SetRyujinxButton_Click" />
