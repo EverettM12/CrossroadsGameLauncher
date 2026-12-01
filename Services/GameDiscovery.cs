@@ -1,0 +1,298 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Microsoft.Win32;
+using CrossroadsGameLauncher.Models;
+
+namespace CrossroadsGameLauncher.Services;
+
+public static class GameDiscovery
+{
+    public static List<GameEntry> DiscoverInstalledGames()
+    {
+        List<GameEntry> games = [];
+        DiscoverSteamGames(games);
+        DiscoverEpicGames(games);
+        return games;
+    }
+
+    private static void DiscoverSteamGames(List<GameEntry> games)
+    {
+        HashSet<string> steamRoots = new(StringComparer.OrdinalIgnoreCase);
+
+        AddSteamRoot(steamRoots, Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) as string);
+        AddSteamRoot(steamRoots, Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "InstallPath", null) as string);
+        AddSteamRoot(steamRoots, Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Valve\Steam", "InstallPath", null) as string);
+        AddSteamRoot(steamRoots, Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Valve\Steam", "InstallPath", null) as string);
+        AddSteamRoot(steamRoots, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Steam"));
+        AddSteamRoot(steamRoots, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Steam"));
+
+        HashSet<string> libraries = new(StringComparer.OrdinalIgnoreCase);
+
+        foreach (string root in steamRoots)
+        {
+            libraries.Add(root);
+
+            string libraryFile = Path.Combine(root, "steamapps", "libraryfolders.vdf");
+
+            if (!File.Exists(libraryFile))
+            {
+                continue;
+            }
+
+            try
+            {
+                string content = File.ReadAllText(libraryFile);
+
+                foreach (Match match in Regex.Matches(content, "\"path\"\\s*\"(?<path>[^\"]+)\"", RegexOptions.IgnoreCase))
+                {
+                    AddSteamRoot(libraries, UnescapeVdf(match.Groups["path"].Value));
+                }
+
+                // Older libraryfolders.vdf files store a library path directly under its numeric key.
+                foreach (Match match in Regex.Matches(content, "\"\\d+\"\\s*\"(?<path>[A-Za-z]:\\\\[^\"]+)\"", RegexOptions.IgnoreCase))
+                {
+                    AddSteamRoot(libraries, UnescapeVdf(match.Groups["path"].Value));
+                }
+            }
+            catch
+            {
+                // One unreadable library list should not prevent scanning other locations.
+            }
+        }
+
+        HashSet<string> importedAppIds = new(StringComparer.OrdinalIgnoreCase);
+
+        foreach (string library in libraries)
+        {
+            string steamAppsDirectory = Path.Combine(library, "steamapps");
+
+            if (!Directory.Exists(steamAppsDirectory))
+            {
+                continue;
+            }
+
+            IEnumerable<string> manifests;
+
+            try
+            {
+                manifests = Directory.EnumerateFiles(steamAppsDirectory, "appmanifest_*.acf", SearchOption.TopDirectoryOnly).ToArray();
+            }
+            catch
+            {
+                continue;
+            }
+
+            foreach (string manifestPath in manifests)
+            {
+                try
+                {
+                    string content = File.ReadAllText(manifestPath);
+                    string? appId = ReadVdfValue(content, "appid");
+                    string? title = ReadVdfValue(content, "name");
+                    string? installDirectory = ReadVdfValue(content, "installdir");
+                    string? stateFlags = ReadVdfValue(content, "StateFlags");
+
+                    if (string.IsNullOrWhiteSpace(appId)
+                        || string.IsNullOrWhiteSpace(title)
+                        || string.IsNullOrWhiteSpace(installDirectory)
+                        || !importedAppIds.Add(appId))
+                    {
+                        continue;
+                    }
+
+                    if (int.TryParse(stateFlags, out int flags) && (flags & 4) == 0)
+                    {
+                        continue;
+                    }
+
+                    if (title.Contains("Steamworks Common Redistributables", StringComparison.OrdinalIgnoreCase)
+                        || title.Contains("Steam Linux Runtime", StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    string installPath = Path.Combine(steamAppsDirectory, "common", installDirectory);
+
+                    if (!Directory.Exists(installPath))
+                    {
+                        continue;
+                    }
+
+                    games.Add(new GameEntry
+                    {
+                        Title = title,
+                        Platform = "Steam",
+                        AppId = appId,
+                        InstallLocation = installPath,
+                        ExecutablePath = FindTopLevelExecutable(installPath)
+                    });
+                }
+                catch
+                {
+                    // Ignore corrupt or inaccessible manifests and continue with the rest.
+                }
+            }
+        }
+    }
+
+    private static void DiscoverEpicGames(List<GameEntry> games)
+    {
+        string manifestDirectory = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+            "Epic",
+            "EpicGamesLauncher",
+            "Data",
+            "Manifests");
+
+        if (!Directory.Exists(manifestDirectory))
+        {
+            return;
+        }
+
+        IEnumerable<string> manifests;
+
+        try
+        {
+            manifests = Directory.EnumerateFiles(manifestDirectory, "*.item", SearchOption.TopDirectoryOnly).ToArray();
+        }
+        catch
+        {
+            return;
+        }
+
+        HashSet<string> importedApps = new(StringComparer.OrdinalIgnoreCase);
+
+        foreach (string manifestPath in manifests)
+        {
+            try
+            {
+                using JsonDocument document = JsonDocument.Parse(File.ReadAllText(manifestPath));
+                JsonElement root = document.RootElement;
+
+                if (GetBoolean(root, "bIsIncompleteInstall") == true
+                    || GetBoolean(root, "bIsApplication") == false
+                    || !string.IsNullOrWhiteSpace(GetString(root, "MainGameAppName")))
+                {
+                    continue;
+                }
+
+                string? title = GetString(root, "DisplayName");
+                string? appName = GetString(root, "AppName");
+                string? installLocation = GetString(root, "InstallLocation");
+
+                if (string.IsNullOrWhiteSpace(title)
+                    || string.IsNullOrWhiteSpace(appName)
+                    || string.IsNullOrWhiteSpace(installLocation)
+                    || !Directory.Exists(installLocation)
+                    || !importedApps.Add(appName))
+                {
+                    continue;
+                }
+
+                string? launchExecutable = GetString(root, "LaunchExecutable");
+                string executablePath = "";
+
+                if (!string.IsNullOrWhiteSpace(launchExecutable))
+                {
+                    string candidatePath = Path.IsPathRooted(launchExecutable)
+                        ? launchExecutable
+                        : Path.Combine(installLocation, launchExecutable.Replace('/', Path.DirectorySeparatorChar));
+
+                    if (File.Exists(candidatePath))
+                    {
+                        executablePath = candidatePath;
+                    }
+                }
+
+                games.Add(new GameEntry
+                {
+                    Title = title,
+                    Platform = "Epic",
+                    AppId = appName,
+                    LaunchNamespace = GetString(root, "CatalogNamespace"),
+                    CatalogItemId = GetString(root, "CatalogItemId"),
+                    InstallLocation = installLocation,
+                    ExecutablePath = executablePath
+                });
+            }
+            catch
+            {
+                // Ignore corrupt or inaccessible manifests and continue with the rest.
+            }
+        }
+    }
+
+    private static void AddSteamRoot(HashSet<string> roots, string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        try
+        {
+            string fullPath = Path.GetFullPath(path.Trim().Trim('"'));
+
+            if (Directory.Exists(fullPath))
+            {
+                roots.Add(fullPath);
+            }
+        }
+        catch
+        {
+            // Ignore invalid registry paths.
+        }
+    }
+
+    private static string? ReadVdfValue(string content, string key)
+    {
+        Match match = Regex.Match(
+            content,
+            $"\"{Regex.Escape(key)}\"\\s*\"(?<value>[^\"]*)\"",
+            RegexOptions.IgnoreCase);
+
+        return match.Success ? UnescapeVdf(match.Groups["value"].Value) : null;
+    }
+
+    private static string UnescapeVdf(string value)
+    {
+        return value.Replace("\\\\", "\\").Replace("\\\"", "\"");
+    }
+
+    private static string FindTopLevelExecutable(string installPath)
+    {
+        try
+        {
+            return Directory.EnumerateFiles(installPath, "*.exe", SearchOption.TopDirectoryOnly)
+                .OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase)
+                .FirstOrDefault() ?? "";
+        }
+        catch
+        {
+            return "";
+        }
+    }
+
+    private static string? GetString(JsonElement element, string propertyName)
+    {
+        return element.TryGetProperty(propertyName, out JsonElement value)
+               && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
+    }
+
+    private static bool? GetBoolean(JsonElement element, string propertyName)
+    {
+        if (!element.TryGetProperty(propertyName, out JsonElement value))
+        {
+            return null;
+        }
+
+        return value.ValueKind switch
+        {
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
+            _ => null
+        };
+    }
+}

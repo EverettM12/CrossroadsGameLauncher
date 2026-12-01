@@ -4,15 +4,199 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-    xmlns:local="using:CrossroadsGameLauncher"
+    xmlns:model="using:CrossroadsGameLauncher.Models"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
 
-    <!--
-        This is the main content area of your application.
-        Add your UI elements here — for example, controls, layouts, and data-bound views.
-        Use 'dotnet new winui-page' to create additional pages and navigate to them via
-        the Frame in MainWindow (RootFrame).
-    -->
-    <Grid />
+    <Grid Background="{StaticResource AppBackgroundBrush}" Padding="32,24,32,28" RowSpacing="22">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Border
+            Grid.Row="0"
+            Background="{StaticResource SurfaceBrush}"
+            BorderBrush="{StaticResource BorderBrush}"
+            BorderThickness="1"
+            CornerRadius="10"
+            Padding="22,16">
+            <Grid ColumnSpacing="20">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Spacing="3" VerticalAlignment="Center">
+                    <TextBlock
+                        Text="Crossroads"
+                        FontSize="27"
+                        FontWeight="SemiBold"
+                        Foreground="{StaticResource PrimaryTextBrush}" />
+                    <TextBlock
+                        Text="Your games, in one place."
+                        FontSize="13"
+                        Foreground="{StaticResource SecondaryTextBrush}" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                    <Button
+                        x:Name="ScanButton"
+                        Content="Scan Steam &amp; Epic"
+                        Click="ScanButton_Click"
+                        Padding="15,9"
+                        Background="Transparent"
+                        Foreground="{StaticResource PrimaryTextBrush}"
+                        BorderBrush="{StaticResource BorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="7" />
+                    <Button
+                        x:Name="AddGameButton"
+                        Content="Add Game"
+                        Click="AddGameButton_Click"
+                        Padding="17,9"
+                        Background="{StaticResource AccentBrush}"
+                        Foreground="#FF2B2B2E"
+                        BorderThickness="0"
+                        CornerRadius="7" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Grid Grid.Row="1" ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock
+                Text="Library"
+                FontSize="19"
+                FontWeight="SemiBold"
+                Foreground="{StaticResource PrimaryTextBrush}"
+                VerticalAlignment="Center" />
+            <TextBlock
+                x:Name="LibraryCountText"
+                Grid.Column="1"
+                FontSize="13"
+                Foreground="{StaticResource MutedBrush}"
+                VerticalAlignment="Center"
+                Margin="8,2,0,0" />
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                <ProgressRing x:Name="ScanProgress" Width="17" Height="17" IsActive="False" />
+                <TextBlock
+                    x:Name="StatusText"
+                    FontSize="12"
+                    Foreground="{StaticResource SecondaryTextBrush}"
+                    VerticalAlignment="Center" />
+            </StackPanel>
+        </Grid>
+
+        <Grid Grid.Row="2">
+            <GridView
+                x:Name="GamesGrid"
+                ItemsSource="{x:Bind Games}"
+                SelectionMode="None"
+                IsItemClickEnabled="False"
+                IsTabStop="False"
+                Background="Transparent"
+                Padding="0"
+                ScrollViewer.HorizontalScrollMode="Disabled"
+                ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                ScrollViewer.VerticalScrollMode="Enabled"
+                ScrollViewer.VerticalScrollBarVisibility="Auto">
+                <GridView.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <ItemsWrapGrid Orientation="Horizontal" ItemWidth="194" ItemHeight="174" />
+                    </ItemsPanelTemplate>
+                </GridView.ItemsPanel>
+                <GridView.ItemContainerStyle>
+                    <Style TargetType="GridViewItem">
+                        <Setter Property="Padding" Value="0" />
+                        <Setter Property="Margin" Value="0,0,14,16" />
+                        <Setter Property="Background" Value="Transparent" />
+                        <Setter Property="BorderThickness" Value="0" />
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        <Setter Property="VerticalContentAlignment" Value="Stretch" />
+                    </Style>
+                </GridView.ItemContainerStyle>
+                <GridView.ItemTemplate>
+                    <DataTemplate x:DataType="model:GameEntry">
+                        <Button
+                            Click="GameTile_Click"
+                            Width="180"
+                            Height="164"
+                            Padding="0"
+                            Background="{StaticResource SurfaceBrush}"
+                            Foreground="{StaticResource PrimaryTextBrush}"
+                            BorderBrush="{StaticResource BorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="9"
+                            HorizontalContentAlignment="Stretch"
+                            VerticalContentAlignment="Stretch">
+                            <Button.ContextFlyout>
+                                <MenuFlyout>
+                                    <MenuFlyoutItem Text="Edit Game" Tag="{Binding}" Click="EditGameMenuItem_Click" />
+                                    <MenuFlyoutItem Text="Remove from Library" Tag="{Binding}" Click="RemoveGameMenuItem_Click" />
+                                </MenuFlyout>
+                            </Button.ContextFlyout>
+                            <StackPanel Spacing="0">
+                                <Border Height="105" Background="#FF303236" CornerRadius="8,8,0,0">
+                                    <Grid>
+                                        <FontIcon
+                                            Glyph="&#xE7FC;"
+                                            FontSize="38"
+                                            Foreground="{StaticResource AccentBrush}"
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Center" />
+                                        <Image
+                                            Stretch="UniformToFill"
+                                            Loaded="Artwork_Loaded"
+                                            HorizontalAlignment="Stretch"
+                                            VerticalAlignment="Stretch" />
+                                    </Grid>
+                                </Border>
+                                <StackPanel Padding="11,9,11,8" Spacing="2">
+                                    <TextBlock
+                                        Text="{x:Bind Title}"
+                                        FontSize="13"
+                                        FontWeight="SemiBold"
+                                        Foreground="{StaticResource PrimaryTextBrush}"
+                                        TextTrimming="CharacterEllipsis"
+                                        MaxLines="2"
+                                        TextWrapping="Wrap" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Button>
+                    </DataTemplate>
+                </GridView.ItemTemplate>
+            </GridView>
+
+            <StackPanel
+                x:Name="EmptyState"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Spacing="10"
+                MaxWidth="360">
+                <FontIcon
+                    Glyph="&#xE7FC;"
+                    FontSize="40"
+                    Foreground="{StaticResource MutedBrush}"
+                    HorizontalAlignment="Center" />
+                <TextBlock
+                    Text="Your library is empty"
+                    FontSize="20"
+                    FontWeight="SemiBold"
+                    Foreground="{StaticResource PrimaryTextBrush}"
+                    HorizontalAlignment="Center" />
+                <TextBlock
+                    Text="Add a game manually or scan your installed Steam and Epic games."
+                    FontSize="13"
+                    Foreground="{StaticResource SecondaryTextBrush}"
+                    TextAlignment="Center"
+                    TextWrapping="Wrap" />
+            </StackPanel>
+        </Grid>
+    </Grid>
 </Page>
