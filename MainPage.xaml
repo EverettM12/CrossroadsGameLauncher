@@ -45,7 +45,7 @@
                                 <RowDefinition Height="2" />
                             </Grid.RowDefinitions>
                             <StackPanel Orientation="Horizontal" Spacing="8">
-                                <SymbolIcon Symbol="Home" />
+                                <SymbolIcon Symbol="AllApps" />
                                 <TextBlock Text="Home" VerticalAlignment="Center" />
                             </StackPanel>
                             <Border
