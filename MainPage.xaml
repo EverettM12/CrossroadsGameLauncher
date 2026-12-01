@@ -136,7 +136,7 @@
                 ScrollViewer.VerticalScrollBarVisibility="Auto">
                 <GridView.ItemsPanel>
                     <ItemsPanelTemplate>
-                        <ItemsWrapGrid Orientation="Horizontal" ItemWidth="214" ItemHeight="350" />
+                        <ItemsWrapGrid Orientation="Horizontal" ItemWidth="214" ItemHeight="358" />
                     </ItemsPanelTemplate>
                 </GridView.ItemsPanel>
                 <GridView.ItemContainerStyle>
@@ -155,7 +155,7 @@
                             Click="GameTile_Click"
                             RightTapped="GameTile_RightTapped"
                             Width="200"
-                            Height="340"
+                            Height="348"
                             Padding="0"
                             Background="{StaticResource SurfaceBrush}"
                             Foreground="{StaticResource PrimaryTextBrush}"
@@ -182,16 +182,22 @@
                                             Loaded="Artwork_Loaded" />
                                     </Grid>
                                 </Border>
-                                <Grid Height="39" Padding="11,5,11,5">
-                                    <TextBlock
-                                        Text="{Binding Title}"
-                                        FontSize="13"
-                                        FontWeight="SemiBold"
-                                        Foreground="{StaticResource PrimaryTextBrush}"
-                                        TextTrimming="CharacterEllipsis"
-                                        MaxLines="2"
-                                        TextWrapping="Wrap"
-                                        VerticalAlignment="Center" />
+                                <Grid Height="44" Padding="11,4,11,4">
+                                    <StackPanel Spacing="1" VerticalAlignment="Center">
+                                        <TextBlock
+                                            Text="{Binding Title}"
+                                            FontSize="13"
+                                            FontWeight="SemiBold"
+                                            Foreground="{StaticResource PrimaryTextBrush}"
+                                            TextTrimming="CharacterEllipsis"
+                                            MaxLines="1" />
+                                        <TextBlock
+                                            Text="{Binding Edition}"
+                                            FontSize="11"
+                                            Foreground="{StaticResource SecondaryTextBrush}"
+                                            TextTrimming="CharacterEllipsis"
+                                            MaxLines="1" />
+                                    </StackPanel>
                                 </Grid>
                             </StackPanel>
                         </Button>

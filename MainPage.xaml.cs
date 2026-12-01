@@ -1098,6 +1098,13 @@ public sealed partial class MainPage : Page
             Text = existing?.Title ?? ""
         };
 
+        TextBox editionBox = new()
+        {
+            Header = "Edition / subtitle (optional)",
+            PlaceholderText = "e.g. Original, Remake, Director's Cut",
+            Text = existing?.Edition ?? ""
+        };
+
         CheckBox skipGameFileCheckBox = new()
         {
             Content = "Skip .exe / .xci (use cmd.exe)",
@@ -1186,6 +1193,7 @@ public sealed partial class MainPage : Page
         };
 
         content.Children.Add(titleBox);
+        content.Children.Add(editionBox);
         content.Children.Add(skipGameFileCheckBox);
         content.Children.Add(gameFileRow);
         content.Children.Add(launchArgumentsBox);
@@ -1407,6 +1415,7 @@ public sealed partial class MainPage : Page
         {
             Id = existing?.Id ?? Guid.NewGuid().ToString("N"),
             Title = titleBox.Text.Trim(),
+            Edition = editionBox.Text.Trim(),
             ExecutablePath = platformManaged ? existing!.ExecutablePath : savedGamePath,
             Platform = savedPlatform,
             AppId = existing?.AppId,
@@ -1457,7 +1466,8 @@ public sealed partial class MainPage : Page
         if (!string.IsNullOrWhiteSpace(searchText))
         {
             matchingGames = matchingGames.Where(game =>
-                game.Title.Contains(searchText, StringComparison.OrdinalIgnoreCase));
+                game.Title.Contains(searchText, StringComparison.OrdinalIgnoreCase)
+                || game.Edition.Contains(searchText, StringComparison.OrdinalIgnoreCase));
         }
 
         foreach (GameEntry game in matchingGames)
