@@ -1877,8 +1877,9 @@ public sealed partial class MainPage : Page
         {
             EmptyStateTitle.Text = "No games found";
             EmptyStateDescription.Text = "Try a different search.";
-            UpdateConsoleInfoDisplay();
-    }
+        }
+
+        UpdateConsoleInfoDisplay();
     }
 
     private bool IsGameIgnored(GameEntry game)
