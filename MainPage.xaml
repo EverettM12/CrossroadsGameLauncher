@@ -309,7 +309,7 @@
                     HorizontalAlignment="Center" />
                 <TextBlock
                     x:Name="EmptyStateDescription"
-                    Text="Open the menu to add a game or scan your installed games."
+                    Text="Open Tools to add a game or scan your installed games."
                     FontSize="13"
                     Foreground="{StaticResource SecondaryTextBrush}"
                     TextAlignment="Center"
