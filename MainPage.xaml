@@ -68,7 +68,7 @@
 
             <TextBlock
                 Grid.Column="2"
-                Text="Crossroads"
+                Text="The Crossroads Launcher"
                 FontSize="19"
                 FontWeight="SemiBold"
                 Foreground="{StaticResource PrimaryTextBrush}"

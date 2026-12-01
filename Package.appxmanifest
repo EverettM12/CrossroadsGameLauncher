@@ -17,7 +17,7 @@
   <mp:PhoneIdentity PhoneProductId="3CB8DE3F-C518-43F9-935A-C7720A789663" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
 
   <Properties>
-    <DisplayName>Crossroads</DisplayName>
+    <DisplayName>The Crossroads Launcher</DisplayName>
     <PublisherDisplayName>Everett</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
     <uap10:PackageIntegrity>
@@ -39,8 +39,8 @@
       Executable="$targetnametoken$.exe"
       EntryPoint="$targetentrypoint$">
       <uap:VisualElements
-        DisplayName="Crossroads"
-        Description="A personal game library"
+        DisplayName="The Crossroads Launcher"
+        Description="A personal game library and launcher"
         BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png"
         Square44x44Logo="Assets\Square44x44Logo.png">
