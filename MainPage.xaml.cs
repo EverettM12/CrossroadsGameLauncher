@@ -74,10 +74,7 @@ public sealed partial class MainPage : Page
                 await SaveLibraryAsync();
             }
 
-            await RunScanAsync(
-                () => GameDiscovery.DiscoverAllGames(_preferences.ScanFolders),
-                "saved game locations",
-                false);
+            StatusText.Text = "Library loaded.";
         }
         catch (Exception exception)
         {
