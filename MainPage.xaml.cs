@@ -608,14 +608,12 @@ public sealed partial class MainPage : Page
 
                 if (!opened)
                 {
-                    await ShowMessageAsync(
-                        "Browser could not be opened",
-                        "Windows could not open the SteamGridDB page.");
+                    StatusText.Text = "Windows could not open SteamGridDB.";
                 }
             }
-            catch (Exception exception)
+            catch
             {
-                await ShowMessageAsync("Browser could not be opened", exception.Message);
+                StatusText.Text = "Windows could not open SteamGridDB.";
             }
         };
 
@@ -658,7 +656,7 @@ public sealed partial class MainPage : Page
             {
                 Width = 150,
                 Height = 225,
-                Stretch = Stretch.Uniform,
+                Stretch = Microsoft.UI.Xaml.Media.Stretch.Uniform,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center
             };
