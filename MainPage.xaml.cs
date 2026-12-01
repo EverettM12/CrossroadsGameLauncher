@@ -41,12 +41,20 @@ public sealed partial class MainPage : Page
         {
             _preferences = await AppPreferencesStore.LoadAsync();
             _preferences.ScanFolders ??= [];
+            _preferences.IgnoredGamePaths ??= [];
 
             List<GameEntry> savedGames = await GameLibraryStore.LoadAsync();
             bool titleChanged = false;
+            bool ignoredGameRemoved = false;
 
             foreach (GameEntry game in savedGames)
             {
+                if (IsGameIgnored(game))
+                {
+                    ignoredGameRemoved = true;
+                    continue;
+                }
+
                 if (game.Platform.Equals("Ryujinx", StringComparison.OrdinalIgnoreCase)
                     && game.ExecutablePath.EndsWith(".xci", StringComparison.OrdinalIgnoreCase))
                 {
@@ -69,7 +77,7 @@ public sealed partial class MainPage : Page
 
             RefreshVisibleGames();
 
-            if (titleChanged)
+            if (titleChanged || ignoredGameRemoved)
             {
                 await SaveLibraryAsync();
             }
@@ -106,6 +114,12 @@ public sealed partial class MainPage : Page
 
         if (game is null)
         {
+            return;
+        }
+
+        if (IsGameIgnored(game))
+        {
+            await ShowMessageAsync("Game is ignored", "Remove this file path from App Settings → Ignored game files before adding it.");
             return;
         }
 
@@ -173,9 +187,22 @@ public sealed partial class MainPage : Page
         {
             List<GameEntry> discoveredGames = await Task.Run(scanAction);
             int addedCount = 0;
+            int ignoredCount = 0;
+
+            List<GameEntry> previouslyAddedIgnoredGames = Games.Where(IsGameIgnored).ToList();
+            foreach (GameEntry ignoredGame in previouslyAddedIgnoredGames)
+            {
+                Games.Remove(ignoredGame);
+            }
 
             foreach (GameEntry discovered in discoveredGames)
             {
+                if (IsGameIgnored(discovered))
+                {
+                    ignoredCount++;
+                    continue;
+                }
+
                 if (discovered.Platform.Equals("Ryujinx", StringComparison.OrdinalIgnoreCase)
                     && string.IsNullOrWhiteSpace(discovered.LauncherPath))
                 {
@@ -191,19 +218,20 @@ public sealed partial class MainPage : Page
                 addedCount++;
             }
 
-            if (addedCount > 0)
+            if (addedCount > 0 || previouslyAddedIgnoredGames.Count > 0)
             {
                 RefreshVisibleGames();
                 await SaveLibraryAsync();
             }
 
-            StatusText.Text = "Added " + addedCount + " of " + discoveredGames.Count + " discovered games.";
+            StatusText.Text = "Added " + addedCount + " games. Ignored " + ignoredCount + ".";
 
             if (showCompletion)
             {
                 await ShowMessageAsync(
                     "Scan complete",
-                    "Discovered " + discoveredGames.Count + " games. Added " + addedCount + " to your library.");
+                    "Discovered " + discoveredGames.Count + " games. Added " + addedCount
+                    + " to your library. Ignored " + ignoredCount + " matching file paths.");
             }
         }
         catch (Exception exception)
@@ -273,7 +301,7 @@ public sealed partial class MainPage : Page
 
         content.Children.Add(new TextBlock
         {
-            Text = "Folders scanned automatically when Crossroads starts or when you refresh the library.",
+            Text = "Saved folders are included when you press Refresh. Crossroads does not scan them automatically at startup.",
             TextWrapping = TextWrapping.Wrap,
             Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SecondaryTextBrush"]
         });
@@ -341,7 +369,187 @@ public sealed partial class MainPage : Page
 
         content.Children.Add(new TextBlock
         {
-            Text = "Reset clears the Crossroads library, saved folders, settings, artwork cache, and SteamGridDB key. Installed games are not removed.",
+            Text = "Ignored game files",
+            FontSize = 15,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["PrimaryTextBrush"]
+        });
+
+        content.Children.Add(new TextBlock
+        {
+            Text = "Games matching these .exe or .xci paths are removed from the library and skipped during scans. The game files themselves are never deleted.",
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = 12,
+            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SecondaryTextBrush"]
+        });
+
+        TextBox ignoredPathBox = new()
+        {
+            Header = "Executable or XCI path",
+            PlaceholderText = @"D:\Games\Example\Game.exe",
+            TextWrapping = TextWrapping.NoWrap
+        };
+
+        Button browseIgnoredPathButton = new()
+        {
+            Content = "Browse",
+            Padding = new Thickness(12, 8, 12, 8),
+            VerticalAlignment = VerticalAlignment.Bottom
+        };
+
+        Button addIgnoredPathButton = new()
+        {
+            Content = "Ignore path",
+            Padding = new Thickness(12, 8, 12, 8),
+            VerticalAlignment = VerticalAlignment.Bottom
+        };
+
+        Grid ignoredPathEntryRow = new() { ColumnSpacing = 8 };
+        ignoredPathEntryRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        ignoredPathEntryRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        ignoredPathEntryRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        ignoredPathEntryRow.Children.Add(ignoredPathBox);
+        Grid.SetColumn(browseIgnoredPathButton, 1);
+        ignoredPathEntryRow.Children.Add(browseIgnoredPathButton);
+        Grid.SetColumn(addIgnoredPathButton, 2);
+        ignoredPathEntryRow.Children.Add(addIgnoredPathButton);
+        content.Children.Add(ignoredPathEntryRow);
+
+        StackPanel ignoredPathRows = new() { Spacing = 8 };
+
+        void RefreshIgnoredPathRows()
+        {
+            ignoredPathRows.Children.Clear();
+
+            if (_preferences.IgnoredGamePaths.Count == 0)
+            {
+                ignoredPathRows.Children.Add(new TextBlock
+                {
+                    Text = "No ignored game files.",
+                    Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["MutedBrush"]
+                });
+                return;
+            }
+
+            foreach (string ignoredPath in _preferences.IgnoredGamePaths.ToList())
+            {
+                Grid row = new() { ColumnSpacing = 8 };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+                TextBlock pathText = new()
+                {
+                    Text = ignoredPath,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["PrimaryTextBrush"]
+                };
+
+                Button removeButton = new()
+                {
+                    Content = "Remove",
+                    Padding = new Thickness(10, 5, 10, 5)
+                };
+
+                removeButton.Click += async (_, _) =>
+                {
+                    _preferences.IgnoredGamePaths.RemoveAll(path => SamePath(path, ignoredPath));
+                    await SavePreferencesAsync();
+                    RefreshIgnoredPathRows();
+                    StatusText.Text = "Ignore removed. Use Refresh to discover the game again.";
+                };
+
+                row.Children.Add(pathText);
+                Grid.SetColumn(removeButton, 1);
+                row.Children.Add(removeButton);
+                ignoredPathRows.Children.Add(row);
+            }
+        }
+
+        browseIgnoredPathButton.Click += async (_, _) =>
+        {
+            try
+            {
+                FileOpenPicker picker = new();
+                picker.FileTypeFilter.Add(".exe");
+                picker.FileTypeFilter.Add(".xci");
+
+                if (App.MainWindow is not null)
+                {
+                    InitializeWithWindow.Initialize(picker, App.MainWindow.WindowHandle);
+                }
+
+                StorageFile? file = await picker.PickSingleFileAsync();
+                if (file is not null)
+                {
+                    ignoredPathBox.Text = file.Path;
+                }
+            }
+            catch (Exception exception)
+            {
+                await ShowMessageAsync("File picker could not be opened", exception.Message);
+            }
+        };
+
+        addIgnoredPathButton.Click += async (_, _) =>
+        {
+            string enteredPath = ignoredPathBox.Text.Trim().Trim('"');
+            if (string.IsNullOrWhiteSpace(enteredPath))
+            {
+                await ShowMessageAsync("Path required", "Enter or browse to an .exe or .xci file path.");
+                return;
+            }
+
+            string extension = Path.GetExtension(enteredPath);
+            if (!extension.Equals(".exe", StringComparison.OrdinalIgnoreCase)
+                && !extension.Equals(".xci", StringComparison.OrdinalIgnoreCase))
+            {
+                await ShowMessageAsync("Unsupported file", "Ignored paths must point to an .exe or .xci file.");
+                return;
+            }
+
+            string normalizedPath;
+            try
+            {
+                normalizedPath = Path.GetFullPath(enteredPath);
+            }
+            catch (Exception exception)
+            {
+                await ShowMessageAsync("Invalid path", exception.Message);
+                return;
+            }
+
+            if (_preferences.IgnoredGamePaths.Any(path => SamePath(path, normalizedPath)))
+            {
+                await ShowMessageAsync("Already ignored", "That file path is already on the ignored list.");
+                return;
+            }
+
+            _preferences.IgnoredGamePaths.Add(normalizedPath);
+            List<GameEntry> removedGames = Games.Where(IsGameIgnored).ToList();
+            foreach (GameEntry removedGame in removedGames)
+            {
+                Games.Remove(removedGame);
+            }
+
+            await SavePreferencesAsync();
+            if (removedGames.Count > 0)
+            {
+                RefreshVisibleGames();
+                await SaveLibraryAsync();
+            }
+
+            ignoredPathBox.Text = "";
+            RefreshIgnoredPathRows();
+            StatusText.Text = "Ignored path added. Removed " + removedGames.Count + " matching library entries.";
+        };
+
+        RefreshIgnoredPathRows();
+        content.Children.Add(ignoredPathRows);
+
+        content.Children.Add(new TextBlock
+        {
+            Text = "Reset clears the Crossroads library, saved folders, ignored game paths, settings, artwork cache, and SteamGridDB key. Installed games are not removed.",
             TextWrapping = TextWrapping.Wrap,
             FontSize = 12,
             Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SecondaryTextBrush"]
@@ -374,7 +582,7 @@ public sealed partial class MainPage : Page
         ContentDialog confirmation = new()
         {
             Title = "Reset Crossroads?",
-            Content = "This permanently clears the local game library, saved scan folders, settings, cached artwork, and the SteamGridDB API key. It does not delete any installed games or game files.",
+            Content = "This permanently clears the local game library, saved scan folders, ignored game paths, settings, cached artwork, and the SteamGridDB API key. It does not delete any installed games or game files.",
             PrimaryButtonText = "Reset App",
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Close,
@@ -1038,6 +1246,12 @@ public sealed partial class MainPage : Page
             return;
         }
 
+        if (IsGameIgnored(edited))
+        {
+            await ShowMessageAsync("Game is ignored", "Remove this file path from App Settings → Ignored game files before saving this game.");
+            return;
+        }
+
         if (Games.Any(game => game.Id != existing.Id && IsDuplicate(game, edited)))
         {
             await ShowMessageAsync("Game already in your library", "That game or file belongs to another entry in Crossroads.");
@@ -1493,6 +1707,33 @@ public sealed partial class MainPage : Page
             EmptyStateTitle.Text = "No games found";
             EmptyStateDescription.Text = "Try a different search.";
         }
+    }
+
+    private bool IsGameIgnored(GameEntry game)
+    {
+        bool isPlatformManaged = game.Platform.Equals("Steam", StringComparison.OrdinalIgnoreCase)
+                                 || game.Platform.Equals("Epic", StringComparison.OrdinalIgnoreCase);
+
+        foreach (string ignoredPath in _preferences.IgnoredGamePaths)
+        {
+            if (!string.IsNullOrWhiteSpace(game.ExecutablePath)
+                && SamePath(game.ExecutablePath, ignoredPath))
+            {
+                return true;
+            }
+
+            bool isIgnoredExecutable = Path.GetExtension(ignoredPath)
+                .Equals(".exe", StringComparison.OrdinalIgnoreCase);
+
+            if (isIgnoredExecutable
+                && isPlatformManaged
+                && IsFileInside(ignoredPath, game.InstallLocation))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool IsDuplicate(GameEntry existing, GameEntry candidate)
