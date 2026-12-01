@@ -168,6 +168,7 @@ public sealed partial class MainPage : Page
     private async Task RunScanAsync(Func<List<GameEntry>> scanAction, string sourceName, bool showCompletion = true)
     {
         MenuButton.IsEnabled = false;
+        RefreshButton.IsEnabled = false;
         ScanProgress.IsActive = true;
         StatusText.Text = "Scanning " + sourceName + "…";
 
@@ -216,6 +217,7 @@ public sealed partial class MainPage : Page
         finally
         {
             MenuButton.IsEnabled = true;
+            RefreshButton.IsEnabled = true;
             ScanProgress.IsActive = false;
         }
     }
