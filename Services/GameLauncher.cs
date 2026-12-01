@@ -140,21 +140,20 @@ public static class GameLauncher
         string workingDirectory = Path.GetDirectoryName(game.LauncherPath)
                                   ?? Environment.CurrentDirectory;
 
-        ProcessStartInfo startInfo = new()
-        {
-            FileName = game.LauncherPath,
-            WorkingDirectory = workingDirectory,
-            UseShellExecute = false
-        };
-
-        startInfo.ArgumentList.Add(game.ExecutablePath);
-        startInfo.ArgumentList.Add("--fullscreen");
+        string arguments = "\"" + game.ExecutablePath + "\" --fullscreen";
 
         if (!string.IsNullOrWhiteSpace(game.LaunchArguments))
         {
-            // Supplementary user arguments are parsed as one Windows command-line tail.
-            startInfo.Arguments += " " + game.LaunchArguments;
+            arguments += " " + game.LaunchArguments;
         }
+
+        ProcessStartInfo startInfo = new()
+        {
+            FileName = game.LauncherPath,
+            Arguments = arguments,
+            WorkingDirectory = workingDirectory,
+            UseShellExecute = false
+        };
 
         Process? process = Process.Start(startInfo);
 

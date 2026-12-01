@@ -340,18 +340,6 @@ public sealed partial class MainPage : Page
         RefreshFolderRows();
         content.Children.Add(folderRows);
 
-        Button resetButton = new()
-        {
-            Content = "Reset App",
-            HorizontalAlignment = HorizontalAlignment.Left,
-            Padding = new Thickness(14, 8, 14, 8),
-            Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SurfaceBrush"],
-            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["ErrorBrush"],
-            BorderBrush = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["BorderBrush"],
-            BorderThickness = new Thickness(1)
-        };
-
-        resetButton.Click += async (_, _) => await ConfirmResetAppAsync();
         content.Children.Add(new TextBlock
         {
             Text = "Reset clears the Crossroads library, saved folders, settings, artwork cache, and SteamGridDB key. Installed games are not removed.",
@@ -359,8 +347,6 @@ public sealed partial class MainPage : Page
             FontSize = 12,
             Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SecondaryTextBrush"]
         });
-        content.Children.Add(resetButton);
-
         ContentDialog dialog = new()
         {
             Title = "App Settings",
@@ -370,11 +356,18 @@ public sealed partial class MainPage : Page
                 MaxHeight = 520,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto
             },
+            PrimaryButtonText = "Reset App",
             CloseButtonText = "Close",
+            DefaultButton = ContentDialogButton.Close,
             XamlRoot = XamlRoot
         };
 
-        await dialog.ShowAsync();
+        ContentDialogResult result = await dialog.ShowAsync();
+
+        if (result == ContentDialogResult.Primary)
+        {
+            await ConfirmResetAppAsync();
+        }
     }
 
     private async Task ConfirmResetAppAsync()
@@ -406,6 +399,8 @@ public sealed partial class MainPage : Page
             await AppPreferencesStore.SaveAsync(_preferences);
 
             CredentialStore.Remove("SteamGridDB");
+            CredentialStore.Remove("IGDB.ClientId");
+            CredentialStore.Remove("IGDB.ClientSecret");
 
             string artworkDirectory = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -1392,6 +1387,13 @@ public sealed partial class MainPage : Page
 
     private static bool IsDuplicate(GameEntry existing, GameEntry candidate)
     {
+
+        if (existing.UseCommandShell && candidate.UseCommandShell)
+        {
+            return string.Equals(existing.Title, candidate.Title, StringComparison.OrdinalIgnoreCase)
+                   && string.Equals(existing.LaunchArguments, candidate.LaunchArguments, StringComparison.Ordinal);
+        }
+
         if (!string.IsNullOrWhiteSpace(candidate.AppId)
             && string.Equals(existing.Platform, candidate.Platform, StringComparison.OrdinalIgnoreCase)
             && string.Equals(existing.AppId, candidate.AppId, StringComparison.OrdinalIgnoreCase))
