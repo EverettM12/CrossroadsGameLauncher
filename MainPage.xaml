@@ -293,6 +293,10 @@
                                     </Grid>
                                 </Border>
                                 <Grid Height="44" Padding="11,4,11,4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
                                     <StackPanel Spacing="1" VerticalAlignment="Center">
                                         <TextBlock
                                             Text="{Binding Title}"
@@ -308,6 +312,13 @@
                                             TextTrimming="CharacterEllipsis"
                                             MaxLines="1" />
                                     </StackPanel>
+                                    <TextBlock
+                                        Grid.Column="1"
+                                        Text="{Binding AchievementCompletionBadge}"
+                                        FontSize="17"
+                                        FontWeight="SemiBold"
+                                        Foreground="{StaticResource NavigationAccentBrush}"
+                                        VerticalAlignment="Center" />
                                 </Grid>
                             </StackPanel>
                         </Button>
@@ -628,6 +639,21 @@
                         <StackPanel Spacing="4">
                             <TextBlock Text="App Settings" FontSize="15" FontWeight="SemiBold" />
                             <TextBlock Text="Manage scan folders, LuaTools, ignored game paths and application settings." FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" />
+                        </StackPanel>
+                    </Button>
+
+                    <Button
+                        Click="ConfigureAchievementsButton_Click"
+                        Padding="15"
+                        Background="{StaticResource SurfaceBrush}"
+                        Foreground="{StaticResource PrimaryTextBrush}"
+                        BorderBrush="{StaticResource BorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        HorizontalContentAlignment="Left">
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="Achievement Account Settings" FontSize="15" FontWeight="SemiBold" />
+                            <TextBlock Text="Connect your Steam account to view achievement progress." FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" />
                         </StackPanel>
                     </Button>
 
