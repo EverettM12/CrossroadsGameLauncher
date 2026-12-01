@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "CrossroadsGameLauncher (Package)": {
+      "commandName": "MsixPackage"
+    },
+    "CrossroadsGameLauncher (Unpackaged)": {
+      "commandName": "Project"
+    }
+  }
+}
