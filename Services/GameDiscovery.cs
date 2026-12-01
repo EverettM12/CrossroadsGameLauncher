@@ -11,17 +11,28 @@ public static class GameDiscovery
         @"""(?<key>[^""]+)""\s*""(?<value>[^""]*)""",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-    public static List<GameEntry> DiscoverInstalledGames()
+    public static List<GameEntry> DiscoverInstalledGames(
+        bool includeLuaTools = false,
+        string? luaToolsDirectory = null)
     {
         List<GameEntry> games = [];
         DiscoverSteamGames(games);
         DiscoverEpicGames(games);
+
+        if (includeLuaTools)
+        {
+            games.AddRange(DiscoverLuaToolsGames(luaToolsDirectory));
+        }
+
         return games;
     }
 
-    public static List<GameEntry> DiscoverAllGames(IEnumerable<string> savedFolders)
+    public static List<GameEntry> DiscoverAllGames(
+        IEnumerable<string> savedFolders,
+        bool includeLuaTools = false,
+        string? luaToolsDirectory = null)
     {
-        List<GameEntry> games = DiscoverInstalledGames();
+        List<GameEntry> games = DiscoverInstalledGames(includeLuaTools, luaToolsDirectory);
 
         foreach (string folder in savedFolders.Distinct(StringComparer.OrdinalIgnoreCase))
         {
@@ -141,6 +152,75 @@ public static class GameDiscovery
             {
                 // Continue scanning the other queued folders.
             }
+        }
+
+        return games;
+    }
+
+    public static List<GameEntry> DiscoverLuaToolsGames(string? luaToolsDirectory = null)
+    {
+        List<GameEntry> games = [];
+
+        string folderPath = string.IsNullOrWhiteSpace(luaToolsDirectory)
+            ? Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+                "Steam",
+                "config",
+                "stplug-in")
+            : luaToolsDirectory.Trim();
+
+        try
+        {
+            folderPath = Path.GetFullPath(folderPath);
+        }
+        catch
+        {
+            return games;
+        }
+
+        if (!Directory.Exists(folderPath))
+        {
+            return games;
+        }
+
+        string[] luaFiles;
+
+        try
+        {
+            luaFiles = Directory.EnumerateFiles(
+                folderPath,
+                "*.lua",
+                SearchOption.TopDirectoryOnly).ToArray();
+        }
+        catch
+        {
+            return games;
+        }
+
+        HashSet<string> importedAppIds = new(StringComparer.OrdinalIgnoreCase);
+
+        foreach (string filePath in luaFiles)
+        {
+            string fileName = Path.GetFileNameWithoutExtension(filePath);
+            string appId = fileName.EndsWith("_public", StringComparison.OrdinalIgnoreCase)
+                ? fileName[..^7]
+                : fileName;
+
+            if (!uint.TryParse(appId, out _)
+                || !importedAppIds.Add(appId))
+            {
+                continue;
+            }
+
+            games.Add(new GameEntry
+            {
+                Title = fileName,
+                Edition = "AppID: " + appId,
+                ExecutablePath = "",
+                Platform = "LuaTools",
+                AppId = appId,
+                InstallLocation = folderPath
+            });
         }
 
         return games;
