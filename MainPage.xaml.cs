@@ -120,7 +120,7 @@ public sealed partial class MainPage : Page
         Games.Add(game);
         RefreshVisibleGames();
         await SaveLibraryAsync();
-        _ = CacheMissingArtworkAsync([game]);
+        _ = CacheMissingArtworkAsync(new List<GameEntry> { game });
     }
 
     private async void ScanButton_Click(object sender, RoutedEventArgs e)
@@ -583,7 +583,7 @@ public sealed partial class MainPage : Page
             if (string.IsNullOrWhiteSpace(edited.ArtworkPath)
                 || !File.Exists(edited.ArtworkPath))
             {
-                _ = CacheMissingArtworkAsync([edited]);
+                _ = CacheMissingArtworkAsync(new List<GameEntry> { edited });
             }
         }
     }
