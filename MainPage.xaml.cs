@@ -514,6 +514,12 @@ public sealed partial class MainPage : Page
             Tag = game
         };
 
+        MenuFlyoutItem fillCoverItem = new()
+        {
+            Text = "Fill Game Cover",
+            Tag = game
+        };
+
         MenuFlyoutItem customImageItem = new()
         {
             Text = "Set Custom Image",
@@ -533,11 +539,13 @@ public sealed partial class MainPage : Page
         };
 
         chooseArtworkItem.Click += ChooseSteamGridDbArtworkMenuItem_Click;
+        fillCoverItem.Click += FillGameCoverMenuItem_Click;
         customImageItem.Click += CustomImageMenuItem_Click;
         editItem.Click += EditGameMenuItem_Click;
         removeItem.Click += RemoveGameMenuItem_Click;
 
         flyout.Items.Add(chooseArtworkItem);
+        flyout.Items.Add(fillCoverItem);
         flyout.Items.Add(customImageItem);
         flyout.Items.Add(new MenuFlyoutSeparator());
         flyout.Items.Add(editItem);
@@ -555,6 +563,16 @@ public sealed partial class MainPage : Page
         }
 
         await ChooseSteamGridDbArtworkAsync(game);
+    }
+
+    private async void FillGameCoverMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuFlyoutItem menuItem || menuItem.Tag is not GameEntry game)
+        {
+            return;
+        }
+
+        await FillGameCoverAsync(game);
     }
 
     private async void CustomImageMenuItem_Click(object sender, RoutedEventArgs e)
@@ -613,6 +631,76 @@ public sealed partial class MainPage : Page
         catch (Exception exception)
         {
             await ShowMessageAsync("Custom image could not be added", exception.Message);
+        }
+    }
+
+    private async Task FillGameCoverAsync(GameEntry game)
+    {
+        if (!ArtworkService.HasApiKey())
+        {
+            await ShowMessageAsync(
+                "SteamGridDB is not configured",
+                "Open the library menu and choose SteamGridDB Artwork Settings to add your API key.");
+            return;
+        }
+
+        ScanProgress.IsActive = true;
+        StatusText.Text = "Finding a cover for " + game.Title + "…";
+
+        try
+        {
+            List<SteamGridDbGame> gameMatches = await ArtworkService.SearchGamesAsync(game.Title);
+
+            if (gameMatches.Count == 0)
+            {
+                await ShowMessageAsync(
+                    "No SteamGridDB match",
+                    "SteamGridDB did not return a matching game. You can choose artwork manually or set a custom image.");
+                return;
+            }
+
+            string normalizedTitle = game.Title.Trim();
+            SteamGridDbGame selectedGame = gameMatches.FirstOrDefault(candidate =>
+                string.Equals(candidate.Name.Trim(), normalizedTitle, StringComparison.OrdinalIgnoreCase))
+                ?? gameMatches[0];
+
+            StatusText.Text = "Finding the highest-rated cover…";
+            List<SteamGridDbArtwork> artworkChoices = await ArtworkService.GetGridArtworkAsync(selectedGame.Id);
+
+            SteamGridDbArtwork? selectedArtwork = artworkChoices
+                .OrderByDescending(artwork => artwork.Score)
+                .ThenBy(artwork => artwork.Id)
+                .FirstOrDefault();
+
+            if (selectedArtwork is null)
+            {
+                await ShowMessageAsync(
+                    "No covers available",
+                    "SteamGridDB has no static 600×900 covers for this game.");
+                return;
+            }
+
+            StatusText.Text = "Downloading selected cover…";
+            ArtworkCacheResult cachedArtwork = await ArtworkService.DownloadSelectedArtworkAsync(
+                game.Id,
+                selectedArtwork);
+
+            game.ArtworkPath = cachedArtwork.Path;
+            game.ArtworkSource = cachedArtwork.Source;
+
+            RefreshVisibleGames();
+            await SaveLibraryAsync();
+
+            StatusText.Text = "Game cover filled from SteamGridDB.";
+        }
+        catch (Exception exception)
+        {
+            await ShowMessageAsync("Game cover could not be filled", exception.Message);
+            StatusText.Text = "SteamGridDB cover fill failed.";
+        }
+        finally
+        {
+            ScanProgress.IsActive = false;
         }
     }
 
@@ -771,7 +859,7 @@ public sealed partial class MainPage : Page
             Padding = new Thickness(4)
         };
 
-        const int columnCount = 3;
+        int columnCount = Math.Min(6, Math.Max(3, (int)Math.Floor((pickerWidth - 120) / 190)));
 
         for (int column = 0; column < columnCount; column++)
         {
@@ -798,9 +886,13 @@ public sealed partial class MainPage : Page
             MaxWidth = pickerWidth,
             Height = pickerHeight,
             MaxHeight = pickerHeight,
+            FullSizeDesired = true,
             CloseButtonText = "Cancel",
             XamlRoot = XamlRoot
         };
+
+        dialog.Resources["ContentDialogMaxWidth"] = pickerWidth;
+        dialog.Resources["ContentDialogMaxHeight"] = pickerHeight;
 
         StackPanel header = new()
         {
