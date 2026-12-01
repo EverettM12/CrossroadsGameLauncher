@@ -40,15 +40,44 @@ public sealed partial class MainPage : Page
         try
         {
             _preferences = await AppPreferencesStore.LoadAsync();
+            _preferences.ScanFolders ??= [];
 
             List<GameEntry> savedGames = await GameLibraryStore.LoadAsync();
+            bool titleChanged = false;
 
             foreach (GameEntry game in savedGames)
             {
+                if (game.Platform.Equals("Ryujinx", StringComparison.OrdinalIgnoreCase)
+                    && game.ExecutablePath.EndsWith(".xci", StringComparison.OrdinalIgnoreCase))
+                {
+                    string fileTitle = Path.GetFileNameWithoutExtension(game.ExecutablePath);
+
+                    if (string.Equals(game.Title, fileTitle, StringComparison.OrdinalIgnoreCase))
+                    {
+                        string cleanedTitle = GameTitleFormatter.CleanXciTitle(game.ExecutablePath);
+
+                        if (!string.Equals(game.Title, cleanedTitle, StringComparison.Ordinal))
+                        {
+                            game.Title = cleanedTitle;
+                            titleChanged = true;
+                        }
+                    }
+                }
+
                 Games.Add(game);
             }
 
             RefreshVisibleGames();
+
+            if (titleChanged)
+            {
+                await SaveLibraryAsync();
+            }
+
+            await RunScanAsync(
+                () => GameDiscovery.DiscoverAllGames(_preferences.ScanFolders),
+                "saved game locations",
+                false);
         }
         catch (Exception exception)
         {
@@ -119,7 +148,15 @@ public sealed partial class MainPage : Page
                 return;
             }
 
-            string folderPath = folder.Path;
+            string folderPath = Path.GetFullPath(folder.Path);
+
+            if (!_preferences.ScanFolders.Any(path =>
+                    string.Equals(Path.GetFullPath(path), folderPath, StringComparison.OrdinalIgnoreCase)))
+            {
+                _preferences.ScanFolders.Add(folderPath);
+                await SavePreferencesAsync();
+            }
+
             await RunScanAsync(() => GameDiscovery.DiscoverFolder(folderPath), "folder");
         }
         catch (Exception exception)
@@ -128,7 +165,7 @@ public sealed partial class MainPage : Page
         }
     }
 
-    private async Task RunScanAsync(Func<List<GameEntry>> scanAction, string sourceName)
+    private async Task RunScanAsync(Func<List<GameEntry>> scanAction, string sourceName, bool showCompletion = true)
     {
         MenuButton.IsEnabled = false;
         ScanProgress.IsActive = true;
@@ -164,9 +201,12 @@ public sealed partial class MainPage : Page
 
             StatusText.Text = "Added " + addedCount + " of " + discoveredGames.Count + " discovered games.";
 
-            await ShowMessageAsync(
-                "Scan complete",
-                "Discovered " + discoveredGames.Count + " games. Added " + addedCount + " to your library.");
+            if (showCompletion)
+            {
+                await ShowMessageAsync(
+                    "Scan complete",
+                    "Discovered " + discoveredGames.Count + " games. Added " + addedCount + " to your library.");
+            }
         }
         catch (Exception exception)
         {
@@ -214,6 +254,176 @@ public sealed partial class MainPage : Page
         catch (Exception exception)
         {
             await ShowMessageAsync("Ryujinx path could not be set", exception.Message);
+        }
+    }
+
+    private async void RefreshButton_Click(object sender, RoutedEventArgs e)
+    {
+        await RunScanAsync(
+            () => GameDiscovery.DiscoverAllGames(_preferences.ScanFolders),
+            "all saved locations");
+    }
+
+    private async void AppSettingsButton_Click(object sender, RoutedEventArgs e)
+    {
+        StackPanel content = new()
+        {
+            Width = 500,
+            Spacing = 12
+        };
+
+        content.Children.Add(new TextBlock
+        {
+            Text = "Folders scanned automatically when Crossroads starts or when you refresh the library.",
+            TextWrapping = TextWrapping.Wrap,
+            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SecondaryTextBrush"]
+        });
+
+        StackPanel folderRows = new()
+        {
+            Spacing = 8
+        };
+
+        void RefreshFolderRows()
+        {
+            folderRows.Children.Clear();
+
+            if (_preferences.ScanFolders.Count == 0)
+            {
+                folderRows.Children.Add(new TextBlock
+                {
+                    Text = "No saved scan folders.",
+                    Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["MutedBrush"]
+                });
+                return;
+            }
+
+            foreach (string folderPath in _preferences.ScanFolders.ToList())
+            {
+                Grid row = new()
+                {
+                    ColumnSpacing = 8
+                };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+                TextBlock pathText = new()
+                {
+                    Text = folderPath,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["PrimaryTextBrush"]
+                };
+
+                Button removeButton = new()
+                {
+                    Content = "Remove",
+                    Padding = new Thickness(10, 5, 10, 5)
+                };
+
+                removeButton.Click += async (_, _) =>
+                {
+                    _preferences.ScanFolders.RemoveAll(path =>
+                        string.Equals(path, folderPath, StringComparison.OrdinalIgnoreCase));
+
+                    await SavePreferencesAsync();
+                    RefreshFolderRows();
+                };
+
+                row.Children.Add(pathText);
+                Grid.SetColumn(removeButton, 1);
+                row.Children.Add(removeButton);
+                folderRows.Children.Add(row);
+            }
+        }
+
+        RefreshFolderRows();
+        content.Children.Add(folderRows);
+
+        Button resetButton = new()
+        {
+            Content = "Reset App",
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Padding = new Thickness(14, 8, 14, 8),
+            Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SurfaceBrush"],
+            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["ErrorBrush"],
+            BorderBrush = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["BorderBrush"],
+            BorderThickness = new Thickness(1)
+        };
+
+        resetButton.Click += async (_, _) => await ConfirmResetAppAsync();
+        content.Children.Add(new TextBlock
+        {
+            Text = "Reset clears the Crossroads library, saved folders, settings, artwork cache, and SteamGridDB key. Installed games are not removed.",
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = 12,
+            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SecondaryTextBrush"]
+        });
+        content.Children.Add(resetButton);
+
+        ContentDialog dialog = new()
+        {
+            Title = "App Settings",
+            Content = new ScrollViewer
+            {
+                Content = content,
+                MaxHeight = 520,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+            },
+            CloseButtonText = "Close",
+            XamlRoot = XamlRoot
+        };
+
+        await dialog.ShowAsync();
+    }
+
+    private async Task ConfirmResetAppAsync()
+    {
+        ContentDialog confirmation = new()
+        {
+            Title = "Reset Crossroads?",
+            Content = "This permanently clears the local game library, saved scan folders, settings, cached artwork, and the SteamGridDB API key. It does not delete any installed games or game files.",
+            PrimaryButtonText = "Reset App",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close,
+            XamlRoot = XamlRoot
+        };
+
+        ContentDialogResult result = await confirmation.ShowAsync();
+
+        if (result != ContentDialogResult.Primary)
+        {
+            return;
+        }
+
+        try
+        {
+            Games.Clear();
+            VisibleGames.Clear();
+            _preferences = new AppPreferences();
+
+            await GameLibraryStore.SaveAsync(Games);
+            await AppPreferencesStore.SaveAsync(_preferences);
+
+            CredentialStore.Remove("SteamGridDB");
+
+            string artworkDirectory = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Crossroads",
+                "Artwork");
+
+            if (Directory.Exists(artworkDirectory))
+            {
+                Directory.Delete(artworkDirectory, true);
+            }
+
+            RefreshVisibleGames();
+            StatusText.Text = "Crossroads has been reset.";
+            await ShowMessageAsync("Reset complete", "Crossroads has been returned to its default state.");
+        }
+        catch (Exception exception)
+        {
+            await ShowMessageAsync("Reset could not be completed", exception.Message);
         }
     }
 
@@ -790,12 +1000,27 @@ public sealed partial class MainPage : Page
             Text = existing?.Title ?? ""
         };
 
+        CheckBox skipGameFileCheckBox = new()
+        {
+            Content = "Skip .exe / .xci (use cmd.exe)",
+            IsChecked = existing?.UseCommandShell ?? false
+        };
+
         TextBox gameFileBox = new()
         {
             Header = "Game file",
             PlaceholderText = "Select an .exe or .xci file",
             Text = existing?.ExecutablePath ?? "",
             IsReadOnly = true
+        };
+
+        TextBox launchArgumentsBox = new()
+        {
+            Header = "Launch arguments",
+            PlaceholderText = "Optional arguments, e.g. /c \"\"D:\\Games\\Launch.bat\"\"",
+            Text = existing?.LaunchArguments ?? "",
+            AcceptsReturn = false,
+            TextWrapping = TextWrapping.NoWrap
         };
 
         TextBox launcherPathBox = new()
@@ -822,7 +1047,7 @@ public sealed partial class MainPage : Page
 
         TextBlock commandText = new()
         {
-            Text = "Ryujinx will be started with the selected XCI file and --fullscreen.",
+            Text = "Ryujinx is launched with the selected XCI file and --fullscreen.",
             FontSize = 12,
             TextWrapping = TextWrapping.Wrap,
             Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SecondaryTextBrush"]
@@ -834,20 +1059,14 @@ public sealed partial class MainPage : Page
             TextWrapping = TextWrapping.Wrap
         };
 
-        Grid gameFileRow = new()
-        {
-            ColumnSpacing = 10
-        };
+        Grid gameFileRow = new() { ColumnSpacing = 10 };
         gameFileRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         gameFileRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         gameFileRow.Children.Add(gameFileBox);
         Grid.SetColumn(browseGameButton, 1);
         gameFileRow.Children.Add(browseGameButton);
 
-        Grid launcherPathRow = new()
-        {
-            ColumnSpacing = 10
-        };
+        Grid launcherPathRow = new() { ColumnSpacing = 10 };
         launcherPathRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         launcherPathRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         launcherPathRow.Children.Add(launcherPathBox);
@@ -865,30 +1084,62 @@ public sealed partial class MainPage : Page
         StackPanel content = new()
         {
             Spacing = 13,
-            Width = 430
+            Width = 440
         };
 
         content.Children.Add(titleBox);
+        content.Children.Add(skipGameFileCheckBox);
         content.Children.Add(gameFileRow);
+        content.Children.Add(launchArgumentsBox);
         content.Children.Add(launcherSection);
         content.Children.Add(errorText);
 
         if (platformManaged)
         {
             gameFileRow.Visibility = Visibility.Collapsed;
+            skipGameFileCheckBox.Visibility = Visibility.Collapsed;
+            launchArgumentsBox.Visibility = Visibility.Collapsed;
         }
         else
         {
             string existingExtension = Path.GetExtension(existing?.ExecutablePath ?? "");
             launcherSection.Visibility = existingExtension.Equals(".xci", StringComparison.OrdinalIgnoreCase)
+                                         && skipGameFileCheckBox.IsChecked != true
                 ? Visibility.Visible
                 : Visibility.Collapsed;
+            gameFileRow.Visibility = skipGameFileCheckBox.IsChecked == true
+                ? Visibility.Collapsed
+                : Visibility.Visible;
+            launchArgumentsBox.Visibility = Visibility.Visible;
         }
+
+        void UpdateFileModeVisibility()
+        {
+            bool useCommandMode = skipGameFileCheckBox.IsChecked == true;
+            gameFileRow.Visibility = useCommandMode ? Visibility.Collapsed : Visibility.Visible;
+
+            bool isXci = Path.GetExtension(gameFileBox.Text).Equals(".xci", StringComparison.OrdinalIgnoreCase);
+            launcherSection.Visibility = !useCommandMode && isXci
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+
+            launchArgumentsBox.PlaceholderText = useCommandMode
+                ? "cmd.exe arguments, e.g. /c \"\"D:\\Games\\Launch.bat\"\""
+                : "Optional arguments passed to the selected executable";
+        }
+
+        skipGameFileCheckBox.Checked += (_, _) => UpdateFileModeVisibility();
+        skipGameFileCheckBox.Unchecked += (_, _) => UpdateFileModeVisibility();
 
         ContentDialog dialog = new()
         {
             Title = existing is null ? "Add Game" : "Edit Game",
-            Content = content,
+            Content = new ScrollViewer
+            {
+                Content = content,
+                MaxHeight = 560,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+            },
             PrimaryButtonText = "Save",
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Primary,
@@ -914,13 +1165,18 @@ public sealed partial class MainPage : Page
                 {
                     gameFileBox.Text = file.Path;
                     bool isXci = Path.GetExtension(file.Name).Equals(".xci", StringComparison.OrdinalIgnoreCase);
-                    launcherSection.Visibility = isXci ? Visibility.Visible : Visibility.Collapsed;
 
-                    if (isXci && string.IsNullOrWhiteSpace(launcherPathBox.Text))
+                    if (isXci)
                     {
-                        launcherPathBox.Text = _preferences.RyujinxExecutablePath;
+                        titleBox.Text = GameTitleFormatter.CleanXciTitle(file.Path);
+
+                        if (string.IsNullOrWhiteSpace(launcherPathBox.Text))
+                        {
+                            launcherPathBox.Text = _preferences.RyujinxExecutablePath;
+                        }
                     }
 
+                    UpdateFileModeVisibility();
                     errorText.Text = "";
                 }
             }
@@ -959,6 +1215,7 @@ public sealed partial class MainPage : Page
         dialog.PrimaryButtonClick += (_, args) =>
         {
             string title = titleBox.Text.Trim();
+            bool commandMode = skipGameFileCheckBox.IsChecked == true;
             string gameFilePath = gameFileBox.Text.Trim();
             string extension = Path.GetExtension(gameFilePath);
             bool isXci = extension.Equals(".xci", StringComparison.OrdinalIgnoreCase);
@@ -971,11 +1228,18 @@ public sealed partial class MainPage : Page
                 return;
             }
 
-            if (!platformManaged)
+            if (!platformManaged && commandMode && string.IsNullOrWhiteSpace(launchArgumentsBox.Text))
+            {
+                errorText.Text = "Enter the command and arguments to launch this game.";
+                args.Cancel = true;
+                return;
+            }
+
+            if (!platformManaged && !commandMode)
             {
                 if (string.IsNullOrWhiteSpace(gameFilePath) || !File.Exists(gameFilePath) || (!isExe && !isXci))
                 {
-                    errorText.Text = "Choose an existing .exe or .xci game file.";
+                    errorText.Text = "Choose an existing .exe or .xci game file, or enable Skip .exe / .xci.";
                     args.Cancel = true;
                     return;
                 }
@@ -1003,15 +1267,20 @@ public sealed partial class MainPage : Page
             return null;
         }
 
-        string savedGamePath = platformManaged ? existing!.ExecutablePath : gameFileBox.Text.Trim();
+        bool useCommandShell = !platformManaged && skipGameFileCheckBox.IsChecked == true;
+        string savedGamePath = platformManaged || useCommandShell ? "" : gameFileBox.Text.Trim();
         string savedExtension = Path.GetExtension(savedGamePath);
         bool savedIsXci = savedExtension.Equals(".xci", StringComparison.OrdinalIgnoreCase);
 
         string savedPlatform;
 
-        if (existing is not null && platformManaged)
+        if (platformManaged)
         {
-            savedPlatform = existing.Platform;
+            savedPlatform = existing!.Platform;
+        }
+        else if (useCommandShell)
+        {
+            savedPlatform = "Command";
         }
         else if (savedIsXci)
         {
@@ -1040,15 +1309,15 @@ public sealed partial class MainPage : Page
         {
             Id = existing?.Id ?? Guid.NewGuid().ToString("N"),
             Title = titleBox.Text.Trim(),
-            ExecutablePath = savedGamePath,
+            ExecutablePath = platformManaged ? existing!.ExecutablePath : savedGamePath,
             Platform = savedPlatform,
             AppId = existing?.AppId,
             LaunchNamespace = existing?.LaunchNamespace,
             CatalogItemId = existing?.CatalogItemId,
-            InstallLocation = platformManaged
-                ? existing!.InstallLocation
-                : Path.GetDirectoryName(savedGamePath),
+            InstallLocation = platformManaged ? existing!.InstallLocation : Path.GetDirectoryName(savedGamePath),
             LauncherPath = launcherPathSaved,
+            UseCommandShell = useCommandShell,
+            LaunchArguments = platformManaged ? existing!.LaunchArguments : launchArgumentsBox.Text.Trim(),
             ArtworkPath = existing?.ArtworkPath,
             ArtworkSource = existing?.ArtworkSource
         };

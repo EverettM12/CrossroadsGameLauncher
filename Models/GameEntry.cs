@@ -13,10 +13,13 @@ public sealed class GameEntry
     public string? CatalogItemId { get; set; }
     public string? InstallLocation { get; set; }
 
-    // For XCI entries, ExecutablePath is the XCI and LauncherPath is Ryujinx.exe.
+    // XCI games are launched by Ryujinx.exe with the XCI as its argument.
     public string? LauncherPath { get; set; }
 
-    // Artwork is copied into the local cache; Custom images are never auto-replaced.
+    // Command games use cmd.exe and the raw command arguments supplied by the user.
+    public bool UseCommandShell { get; set; }
+    public string LaunchArguments { get; set; } = "";
+
     public string? ArtworkPath { get; set; }
     public string? ArtworkSource { get; set; }
 }

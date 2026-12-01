@@ -18,6 +18,7 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
@@ -43,13 +44,30 @@
                         <MenuFlyoutItem Text="Scan Folder" Click="ScanFolderButton_Click" />
                         <MenuFlyoutSeparator />
                         <MenuFlyoutItem Text="Set Ryujinx Executable" Click="SetRyujinxButton_Click" />
+                        <MenuFlyoutItem Text="App Settings" Click="AppSettingsButton_Click" />
                         <MenuFlyoutItem Text="SteamGridDB Artwork Settings" Click="ConfigureArtworkButton_Click" />
                     </MenuFlyout>
                 </Button.Flyout>
             </Button>
 
-            <TextBlock
+            <Button
+                x:Name="RefreshButton"
                 Grid.Column="1"
+                Width="42"
+                Height="42"
+                Padding="0"
+                Background="{StaticResource SurfaceBrush}"
+                Foreground="{StaticResource PrimaryTextBrush}"
+                BorderBrush="{StaticResource BorderBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Click="RefreshButton_Click"
+                AutomationProperties.Name="Refresh game library">
+                <FontIcon Glyph="&#xE72C;" FontSize="16" />
+            </Button>
+
+            <TextBlock
+                Grid.Column="2"
                 Text="Crossroads"
                 FontSize="19"
                 FontWeight="SemiBold"
@@ -58,7 +76,7 @@
 
             <TextBox
                 x:Name="LibrarySearchBox"
-                Grid.Column="2"
+                Grid.Column="3"
                 Width="270"
                 HorizontalAlignment="Right"
                 PlaceholderText="Search your library"
@@ -69,7 +87,7 @@
                 BorderBrush="{StaticResource BorderBrush}"
                 CornerRadius="7" />
 
-            <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
+            <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
                 <ProgressRing x:Name="ScanProgress" Width="17" Height="17" IsActive="False" />
                 <TextBlock
                     x:Name="StatusText"

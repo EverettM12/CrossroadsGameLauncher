@@ -8,6 +8,12 @@ public static class GameLauncher
 {
     public static async Task LaunchAsync(GameEntry game)
     {
+        if (game.UseCommandShell)
+        {
+            LaunchCommandGame(game);
+            return;
+        }
+
         if (game.Platform.Equals("Steam", StringComparison.OrdinalIgnoreCase))
         {
             if (!long.TryParse(game.AppId, out _))
@@ -73,6 +79,7 @@ public static class GameLauncher
         Process? process = Process.Start(new ProcessStartInfo
         {
             FileName = game.ExecutablePath,
+            Arguments = game.LaunchArguments ?? "",
             WorkingDirectory = workingDirectory,
             UseShellExecute = true
         });
@@ -80,6 +87,37 @@ public static class GameLauncher
         if (process is null)
         {
             throw new InvalidOperationException("Windows did not start the selected executable.");
+        }
+    }
+
+    private static void LaunchCommandGame(GameEntry game)
+    {
+        if (string.IsNullOrWhiteSpace(game.LaunchArguments))
+        {
+            throw new InvalidOperationException("Enter a command in Launch arguments before launching this game.");
+        }
+
+        string commandProcessor = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.System),
+            "cmd.exe");
+
+        if (!File.Exists(commandProcessor))
+        {
+            throw new FileNotFoundException("Windows Command Prompt (cmd.exe) could not be found.");
+        }
+
+        Process? process = Process.Start(new ProcessStartInfo
+        {
+            FileName = commandProcessor,
+            Arguments = game.LaunchArguments,
+            WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.System),
+            UseShellExecute = false,
+            CreateNoWindow = true
+        });
+
+        if (process is null)
+        {
+            throw new InvalidOperationException("Windows did not start the custom command.");
         }
     }
 
@@ -109,9 +147,14 @@ public static class GameLauncher
             UseShellExecute = false
         };
 
-        // ArgumentList handles spaces and quotation marks in both file paths.
         startInfo.ArgumentList.Add(game.ExecutablePath);
         startInfo.ArgumentList.Add("--fullscreen");
+
+        if (!string.IsNullOrWhiteSpace(game.LaunchArguments))
+        {
+            // Supplementary user arguments are parsed as one Windows command-line tail.
+            startInfo.Arguments += " " + game.LaunchArguments;
+        }
 
         Process? process = Process.Start(startInfo);
 

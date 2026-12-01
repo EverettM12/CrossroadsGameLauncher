@@ -19,6 +19,30 @@ public static class GameDiscovery
         return games;
     }
 
+    public static List<GameEntry> DiscoverAllGames(IEnumerable<string> savedFolders)
+    {
+        List<GameEntry> games = DiscoverInstalledGames();
+
+        foreach (string folder in savedFolders.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (!Directory.Exists(folder))
+            {
+                continue;
+            }
+
+            try
+            {
+                games.AddRange(DiscoverFolder(folder));
+            }
+            catch
+            {
+                // A missing or inaccessible saved folder should not stop other sources.
+            }
+        }
+
+        return games;
+    }
+
     public static List<GameEntry> DiscoverFolder(string folderPath)
     {
         List<GameEntry> games = [];
@@ -105,7 +129,7 @@ public static class GameDiscovery
                     {
                         games.Add(new GameEntry
                         {
-                            Title = Path.GetFileNameWithoutExtension(filePath),
+                            Title = GameTitleFormatter.CleanXciTitle(filePath),
                             ExecutablePath = filePath,
                             Platform = "Ryujinx",
                             InstallLocation = currentFolder
