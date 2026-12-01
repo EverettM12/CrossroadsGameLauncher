@@ -29,6 +29,72 @@ public sealed partial class MainPage : Page
         Loaded += MainPage_Loaded;
     }
 
+    private void HomeTabButton_Click(object sender, RoutedEventArgs e)
+    {
+        NavigateToPage("Home");
+    }
+
+    private void ToolsTabButton_Click(object sender, RoutedEventArgs e)
+    {
+        NavigateToPage("Tools");
+    }
+
+    private void ConsoleInfoTabButton_Click(object sender, RoutedEventArgs e)
+    {
+        NavigateToPage("ConsoleInfo");
+    }
+
+    private void OptionsTabButton_Click(object sender, RoutedEventArgs e)
+    {
+        NavigateToPage("Options");
+    }
+
+    private void NavigateToPage(string pageName)
+    {
+        HomePagePanel.Visibility = pageName == "Home" ? Visibility.Visible : Visibility.Collapsed;
+        ToolsPagePanel.Visibility = pageName == "Tools" ? Visibility.Visible : Visibility.Collapsed;
+        ConsoleInfoPagePanel.Visibility = pageName == "ConsoleInfo" ? Visibility.Visible : Visibility.Collapsed;
+        OptionsPagePanel.Visibility = pageName == "Options" ? Visibility.Visible : Visibility.Collapsed;
+
+        SetNavigationTab(HomeTabButton, HomeTabIndicator, pageName == "Home");
+        SetNavigationTab(ToolsTabButton, ToolsTabIndicator, pageName == "Tools");
+        SetNavigationTab(ConsoleInfoTabButton, ConsoleInfoTabIndicator, pageName == "ConsoleInfo");
+        SetNavigationTab(OptionsTabButton, OptionsTabIndicator, pageName == "Options");
+
+        if (pageName == "ConsoleInfo")
+        {
+            UpdateConsoleInfoDisplay();
+        }
+    }
+
+    private static void SetNavigationTab(Button button, Border indicator, bool selected)
+    {
+        button.Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources[
+            selected ? "NavigationAccentBrush" : "SecondaryTextBrush"];
+        indicator.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void UpdateConsoleInfoDisplay()
+    {
+        SystemNameText.Text = Environment.MachineName;
+        OperatingSystemText.Text = Environment.OSVersion.VersionString;
+        SystemArchitectureText.Text = Environment.Is64BitOperatingSystem ? "64-bit" : "32-bit";
+
+        TotalGamesInfoText.Text = Games.Count.ToString();
+        SteamGamesInfoText.Text = Games.Count(game =>
+            game.Platform.Equals("Steam", StringComparison.OrdinalIgnoreCase)).ToString();
+        EpicGamesInfoText.Text = Games.Count(game =>
+            game.Platform.Equals("Epic", StringComparison.OrdinalIgnoreCase)).ToString();
+        LuaToolsGamesInfoText.Text = Games.Count(game =>
+            game.Platform.Equals("LuaTools", StringComparison.OrdinalIgnoreCase)).ToString();
+
+        int knownPlatformGames = Games.Count(game =>
+            game.Platform.Equals("Steam", StringComparison.OrdinalIgnoreCase)
+            || game.Platform.Equals("Epic", StringComparison.OrdinalIgnoreCase)
+            || game.Platform.Equals("LuaTools", StringComparison.OrdinalIgnoreCase));
+        OtherGamesInfoText.Text = (Games.Count - knownPlatformGames).ToString();
+    }
+
     private async void MainPage_Loaded(object sender, RoutedEventArgs e)
     {
         if (_hasLoaded)
@@ -188,7 +254,7 @@ public sealed partial class MainPage : Page
 
     private async Task RunScanAsync(Func<List<GameEntry>> scanAction, string sourceName, bool showCompletion = true)
     {
-        MenuButton.IsEnabled = false;
+        
         RefreshButton.IsEnabled = false;
         ScanProgress.IsActive = true;
         StatusText.Text = "Scanning " + sourceName + "…";
@@ -251,7 +317,7 @@ public sealed partial class MainPage : Page
         }
         finally
         {
-            MenuButton.IsEnabled = true;
+            
             RefreshButton.IsEnabled = true;
             ScanProgress.IsActive = false;
         }
@@ -1805,13 +1871,14 @@ public sealed partial class MainPage : Page
         if (Games.Count == 0)
         {
             EmptyStateTitle.Text = "Your library is empty";
-            EmptyStateDescription.Text = "Open the menu to add a game or scan your installed games.";
+            EmptyStateDescription.Text = "Open Tools to add a game or scan your installed games.";
         }
         else
         {
             EmptyStateTitle.Text = "No games found";
             EmptyStateDescription.Text = "Try a different search.";
-        }
+            UpdateConsoleInfoDisplay();
+    }
     }
 
     private bool IsGameIgnored(GameEntry game)
