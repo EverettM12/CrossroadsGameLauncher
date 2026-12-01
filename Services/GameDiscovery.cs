@@ -7,6 +7,10 @@ namespace CrossroadsGameLauncher.Services;
 
 public static class GameDiscovery
 {
+    private static readonly Regex VdfPairRegex = new(
+        @"""(?<key>[^""]+)""\s*""(?<value>[^""]*)""",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
     public static List<GameEntry> DiscoverInstalledGames()
     {
         List<GameEntry> games = [];
@@ -43,13 +47,19 @@ public static class GameDiscovery
             {
                 string content = File.ReadAllText(libraryFile);
 
-                foreach (Match match in Regex.Matches(content, "\"path\"\s*\"(?<path>[^\"]+)\"", RegexOptions.IgnoreCase))
+                foreach (Match match in VdfPairRegex.Matches(content))
                 {
-                    AddSteamRoot(libraries, UnescapeVdf(match.Groups["path"].Value));
+                    if (string.Equals(match.Groups["key"].Value, "path", StringComparison.OrdinalIgnoreCase))
+                    {
+                        AddSteamRoot(libraries, UnescapeVdf(match.Groups["value"].Value));
+                    }
                 }
 
-                // Older libraryfolders.vdf files store a library path directly under its numeric key.
-                foreach (Match match in Regex.Matches(content, "\"\\d+\"\s*\"(?<path>[A-Za-z]:\\\\[^\"]+)\"", RegexOptions.IgnoreCase))
+                // Older libraryfolders.vdf files store library paths directly under numeric keys.
+                foreach (Match match in Regex.Matches(
+                    content,
+                    @"""(?<index>\d+)""\s*""(?<path>[A-Za-z]:[^""]+)""",
+                    RegexOptions.IgnoreCase))
                 {
                     AddSteamRoot(libraries, UnescapeVdf(match.Groups["path"].Value));
                 }
@@ -257,12 +267,15 @@ public static class GameDiscovery
 
     private static string? ReadVdfValue(string content, string key)
     {
-        Match match = Regex.Match(
-            content,
-            $"\"{Regex.Escape(key)}\"\s*\"(?<value>[^\"]*)\"",
-            RegexOptions.IgnoreCase);
+        foreach (Match match in VdfPairRegex.Matches(content))
+        {
+            if (string.Equals(match.Groups["key"].Value, key, StringComparison.OrdinalIgnoreCase))
+            {
+                return UnescapeVdf(match.Groups["value"].Value);
+            }
+        }
 
-        return match.Success ? UnescapeVdf(match.Groups["value"].Value) : null;
+        return null;
     }
 
     private static string UnescapeVdf(string value)
