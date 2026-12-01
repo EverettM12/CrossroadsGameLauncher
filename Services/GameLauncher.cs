@@ -14,7 +14,8 @@ public static class GameLauncher
             return;
         }
 
-        if (game.Platform.Equals("Steam", StringComparison.OrdinalIgnoreCase))
+        if (game.Platform.Equals("Steam", StringComparison.OrdinalIgnoreCase)
+            || game.Platform.Equals("LuaTools", StringComparison.OrdinalIgnoreCase))
         {
             if (!long.TryParse(game.AppId, out _))
             {
