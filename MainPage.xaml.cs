@@ -44,35 +44,15 @@ public sealed partial class MainPage : Page
         NavigateToPage("Tools");
     }
 
-    private void ConsoleInfoTabButton_Click(object sender, RoutedEventArgs e)
-    {
-        NavigateToPage("ConsoleInfo");
-    }
-
-    private void OptionsTabButton_Click(object sender, RoutedEventArgs e)
-    {
-        NavigateToPage("Options");
-    }
-
     private void NavigateToPage(string pageName)
     {
         HomePagePanel.Visibility = pageName == "Home" ? Visibility.Visible : Visibility.Collapsed;
         AchievementsPagePanel.Visibility = pageName == "Achievements" ? Visibility.Visible : Visibility.Collapsed;
         ToolsPagePanel.Visibility = pageName == "Tools" ? Visibility.Visible : Visibility.Collapsed;
-        ConsoleInfoPagePanel.Visibility = pageName == "ConsoleInfo" ? Visibility.Visible : Visibility.Collapsed;
-        OptionsPagePanel.Visibility = pageName == "Options" ? Visibility.Visible : Visibility.Collapsed;
-
         SetNavigationTab(HomeTabButton, HomeTabIndicator, pageName == "Home");
         SetNavigationTab(AchievementsTabButton, AchievementsTabIndicator, pageName == "Achievements");
         SetNavigationTab(ToolsTabButton, ToolsTabIndicator, pageName == "Tools");
-        SetNavigationTab(ConsoleInfoTabButton, ConsoleInfoTabIndicator, pageName == "ConsoleInfo");
-        SetNavigationTab(OptionsTabButton, OptionsTabIndicator, pageName == "Options");
-
-        if (pageName == "ConsoleInfo")
-        {
-            UpdateConsoleInfoDisplay();
-        }
-        else if (pageName == "Achievements" && AchievementCardsPanel.Children.Count == 0)
+        if (pageName == "Achievements" && AchievementCardsPanel.Children.Count == 0)
         {
             _ = RefreshAchievementsAsync();
         }
@@ -83,27 +63,6 @@ public sealed partial class MainPage : Page
         button.Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources[
             selected ? "NavigationAccentBrush" : "SecondaryTextBrush"];
         indicator.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    private void UpdateConsoleInfoDisplay()
-    {
-        SystemNameText.Text = Environment.MachineName;
-        OperatingSystemText.Text = Environment.OSVersion.VersionString;
-        SystemArchitectureText.Text = Environment.Is64BitOperatingSystem ? "64-bit" : "32-bit";
-
-        TotalGamesInfoText.Text = Games.Count.ToString();
-        SteamGamesInfoText.Text = Games.Count(game =>
-            game.Platform.Equals("Steam", StringComparison.OrdinalIgnoreCase)).ToString();
-        EpicGamesInfoText.Text = Games.Count(game =>
-            game.Platform.Equals("Epic", StringComparison.OrdinalIgnoreCase)).ToString();
-        LuaToolsGamesInfoText.Text = Games.Count(game =>
-            game.Platform.Equals("LuaTools", StringComparison.OrdinalIgnoreCase)).ToString();
-
-        int knownPlatformGames = Games.Count(game =>
-            game.Platform.Equals("Steam", StringComparison.OrdinalIgnoreCase)
-            || game.Platform.Equals("Epic", StringComparison.OrdinalIgnoreCase)
-            || game.Platform.Equals("LuaTools", StringComparison.OrdinalIgnoreCase));
-        OtherGamesInfoText.Text = (Games.Count - knownPlatformGames).ToString();
     }
 
     private async void MainPage_Loaded(object sender, RoutedEventArgs e)
@@ -2183,7 +2142,6 @@ public sealed partial class MainPage : Page
             EmptyStateDescription.Text = "Try a different search.";
         }
 
-        UpdateConsoleInfoDisplay();
     }
 
     private bool IsGameIgnored(GameEntry game)
