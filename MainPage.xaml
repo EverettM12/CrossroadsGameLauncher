@@ -18,20 +18,52 @@
             BorderBrush="{StaticResource BorderBrush}"
             BorderThickness="0,0,0,1"
             Padding="0,0,0,9">
-            <Grid ColumnSpacing="20">
+            <Grid ColumnSpacing="12">
                 <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
+                <Button
+                    x:Name="MenuButton"
+                    Grid.Column="0"
+                    Width="42"
+                    Height="42"
+                    Padding="0"
+                    Background="{StaticResource SurfaceBrush}"
+                    Foreground="{StaticResource PrimaryTextBrush}"
+                    BorderBrush="{StaticResource BorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    AutomationProperties.Name="Library menu">
+                    <FontIcon Glyph="&#xE700;" FontSize="17" />
+                    <Button.Flyout>
+                        <MenuFlyout Placement="Bottom">
+                            <MenuFlyoutItem Text="Add Game" Click="AddGameButton_Click" />
+                            <MenuFlyoutSeparator />
+                            <MenuFlyoutItem Text="Scan Installed Games" Click="ScanButton_Click" />
+                            <MenuFlyoutItem Text="Scan Folder" Click="ScanFolderButton_Click" />
+                            <MenuFlyoutSeparator />
+                            <MenuFlyoutItem Text="Set Ryujinx Executable" Click="SetRyujinxButton_Click" />
+                            <MenuFlyoutSeparator />
+                            <MenuFlyoutItem Text="App Settings" Click="AppSettingsButton_Click" />
+                            <MenuFlyoutItem Text="Achievement Account Settings" Click="ConfigureAchievementsButton_Click" />
+                            <MenuFlyoutItem Text="SteamGridDB Artwork Settings" Click="ConfigureArtworkButton_Click" />
+                        </MenuFlyout>
+                    </Button.Flyout>
+                </Button>
+
                 <TextBlock
+                    Grid.Column="1"
                     Text="The Crossroads Launcher"
                     FontSize="18"
                     FontWeight="SemiBold"
                     Foreground="{StaticResource PrimaryTextBrush}"
                     VerticalAlignment="Center" />
 
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                     <Button
                         x:Name="HomeTabButton"
                         Click="HomeTabButton_Click"
@@ -55,7 +87,6 @@
                                 Background="{StaticResource NavigationAccentBrush}" />
                         </Grid>
                     </Button>
-
 
                     <Button
                         x:Name="AchievementsTabButton"
@@ -100,56 +131,6 @@
                             </StackPanel>
                             <Border
                                 x:Name="ToolsTabIndicator"
-                                Grid.Row="1"
-                                Height="2"
-                                Background="{StaticResource NavigationAccentBrush}"
-                                Visibility="Collapsed" />
-                        </Grid>
-                    </Button>
-
-                    <Button
-                        x:Name="ConsoleInfoTabButton"
-                        Click="ConsoleInfoTabButton_Click"
-                        Padding="12,7"
-                        Background="Transparent"
-                        BorderThickness="0"
-                        Foreground="{StaticResource SecondaryTextBrush}">
-                        <Grid RowSpacing="3">
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="2" />
-                            </Grid.RowDefinitions>
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <SymbolIcon Symbol="ContactInfo" />
-                                <TextBlock Text="Console Info" VerticalAlignment="Center" />
-                            </StackPanel>
-                            <Border
-                                x:Name="ConsoleInfoTabIndicator"
-                                Grid.Row="1"
-                                Height="2"
-                                Background="{StaticResource NavigationAccentBrush}"
-                                Visibility="Collapsed" />
-                        </Grid>
-                    </Button>
-
-                    <Button
-                        x:Name="OptionsTabButton"
-                        Click="OptionsTabButton_Click"
-                        Padding="12,7"
-                        Background="Transparent"
-                        BorderThickness="0"
-                        Foreground="{StaticResource SecondaryTextBrush}">
-                        <Grid RowSpacing="3">
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="2" />
-                            </Grid.RowDefinitions>
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <SymbolIcon Symbol="Setting" />
-                                <TextBlock Text="Options" VerticalAlignment="Center" />
-                            </StackPanel>
-                            <Border
-                                x:Name="OptionsTabIndicator"
                                 Grid.Row="1"
                                 Height="2"
                                 Background="{StaticResource NavigationAccentBrush}"
@@ -432,16 +413,16 @@
                     Grid.Row="1"
                     ColumnSpacing="16"
                     RowSpacing="16"
-                    MaxWidth="760"
+                    MaxWidth="316"
                     HorizontalAlignment="Left"
                     VerticalAlignment="Top">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="240" />
-                        <ColumnDefinition Width="240" />
+                        <ColumnDefinition Width="150" />
+                        <ColumnDefinition Width="150" />
                     </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions>
-                        <RowDefinition Height="130" />
-                        <RowDefinition Height="130" />
+                        <RowDefinition Height="60" />
+                        <RowDefinition Height="60" />
                     </Grid.RowDefinitions>
 
                     <Button
@@ -522,157 +503,6 @@
                 </Grid>
             </Grid>
 
-            <Grid
-                x:Name="ConsoleInfoPagePanel"
-                Visibility="Collapsed">
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel Spacing="17" MaxWidth="900" HorizontalAlignment="Left">
-                        <StackPanel Spacing="5">
-                            <TextBlock
-                                Text="Console Info"
-                                FontSize="22"
-                                FontWeight="SemiBold"
-                                Foreground="{StaticResource PrimaryTextBrush}" />
-                            <TextBlock
-                                Text="System details and a breakdown of the games currently in your Crossroads library."
-                                FontSize="13"
-                                Foreground="{StaticResource SecondaryTextBrush}" />
-                        </StackPanel>
-
-                        <Grid ColumnSpacing="12" RowSpacing="12">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
-
-                            <Border Grid.Row="0" Grid.Column="0" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="8" Padding="15">
-                                <StackPanel Spacing="5">
-                                    <TextBlock Text="Computer" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" />
-                                    <TextBlock x:Name="SystemNameText" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource PrimaryTextBrush}" TextTrimming="CharacterEllipsis" />
-                                </StackPanel>
-                            </Border>
-                            <Border Grid.Row="0" Grid.Column="1" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="8" Padding="15">
-                                <StackPanel Spacing="5">
-                                    <TextBlock Text="Windows" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" />
-                                    <TextBlock x:Name="OperatingSystemText" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource PrimaryTextBrush}" TextWrapping="Wrap" />
-                                </StackPanel>
-                            </Border>
-                            <Border Grid.Row="0" Grid.Column="2" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="8" Padding="15">
-                                <StackPanel Spacing="5">
-                                    <TextBlock Text="System architecture" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" />
-                                    <TextBlock x:Name="SystemArchitectureText" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource PrimaryTextBrush}" />
-                                </StackPanel>
-                            </Border>
-
-                            <Border Grid.Row="1" Grid.Column="0" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="8" Padding="15">
-                                <StackPanel Spacing="5">
-                                    <TextBlock Text="Total games" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" />
-                                    <TextBlock x:Name="TotalGamesInfoText" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource PrimaryTextBrush}" />
-                                </StackPanel>
-                            </Border>
-                            <Border Grid.Row="1" Grid.Column="1" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="8" Padding="15">
-                                <StackPanel Spacing="5">
-                                    <TextBlock Text="Steam games" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" />
-                                    <TextBlock x:Name="SteamGamesInfoText" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource PrimaryTextBrush}" />
-                                </StackPanel>
-                            </Border>
-                            <Border Grid.Row="1" Grid.Column="2" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="8" Padding="15">
-                                <StackPanel Spacing="5">
-                                    <TextBlock Text="Epic games" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" />
-                                    <TextBlock x:Name="EpicGamesInfoText" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource PrimaryTextBrush}" />
-                                </StackPanel>
-                            </Border>
-                        </Grid>
-
-                        <Grid ColumnSpacing="12">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Border Grid.Column="0" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="8" Padding="15">
-                                <StackPanel Spacing="5">
-                                    <TextBlock Text="LuaTools games" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" />
-                                    <TextBlock x:Name="LuaToolsGamesInfoText" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource PrimaryTextBrush}" />
-                                </StackPanel>
-                            </Border>
-                            <Border Grid.Column="1" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="8" Padding="15">
-                                <StackPanel Spacing="5">
-                                    <TextBlock Text="Other games" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" />
-                                    <TextBlock x:Name="OtherGamesInfoText" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource PrimaryTextBrush}" />
-                                </StackPanel>
-                            </Border>
-                        </Grid>
-                    </StackPanel>
-                </ScrollViewer>
-            </Grid>
-
-            <Grid
-                x:Name="OptionsPagePanel"
-                Visibility="Collapsed">
-                <StackPanel Spacing="18" MaxWidth="620" HorizontalAlignment="Left">
-                    <StackPanel Spacing="5">
-                        <TextBlock
-                            Text="Options"
-                            FontSize="22"
-                            FontWeight="SemiBold"
-                            Foreground="{StaticResource PrimaryTextBrush}" />
-                        <TextBlock
-                            Text="Configure Crossroads and its connected artwork services."
-                            FontSize="13"
-                            Foreground="{StaticResource SecondaryTextBrush}" />
-                    </StackPanel>
-
-                    <Button
-                        Click="AppSettingsButton_Click"
-                        Padding="15"
-                        Background="{StaticResource SurfaceBrush}"
-                        Foreground="{StaticResource PrimaryTextBrush}"
-                        BorderBrush="{StaticResource BorderBrush}"
-                        BorderThickness="1"
-                        CornerRadius="8"
-                        HorizontalContentAlignment="Left">
-                        <StackPanel Spacing="4">
-                            <TextBlock Text="App Settings" FontSize="15" FontWeight="SemiBold" />
-                            <TextBlock Text="Manage scan folders, LuaTools, ignored game paths and application settings." FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" />
-                        </StackPanel>
-                    </Button>
-
-                    <Button
-                        Click="ConfigureAchievementsButton_Click"
-                        Padding="15"
-                        Background="{StaticResource SurfaceBrush}"
-                        Foreground="{StaticResource PrimaryTextBrush}"
-                        BorderBrush="{StaticResource BorderBrush}"
-                        BorderThickness="1"
-                        CornerRadius="8"
-                        HorizontalContentAlignment="Left">
-                        <StackPanel Spacing="4">
-                            <TextBlock Text="Achievement Account Settings" FontSize="15" FontWeight="SemiBold" />
-                            <TextBlock Text="Connect your Steam account to view achievement progress." FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" />
-                        </StackPanel>
-                    </Button>
-
-                    <Button
-                        Click="ConfigureArtworkButton_Click"
-                        Padding="15"
-                        Background="{StaticResource SurfaceBrush}"
-                        Foreground="{StaticResource PrimaryTextBrush}"
-                        BorderBrush="{StaticResource BorderBrush}"
-                        BorderThickness="1"
-                        CornerRadius="8"
-                        HorizontalContentAlignment="Left">
-                        <StackPanel Spacing="4">
-                            <TextBlock Text="SteamGridDB Artwork Settings" FontSize="15" FontWeight="SemiBold" />
-                            <TextBlock Text="Configure the API key used for manually selected game artwork." FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" />
-                        </StackPanel>
-                    </Button>
-                </StackPanel>
-            </Grid>
         </Grid>
     </Grid>
 </Page>
