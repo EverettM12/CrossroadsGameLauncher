@@ -1,3 +1,4 @@
+using System.Net.Http;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
@@ -11,28 +12,39 @@ public static class GameDiscovery
         @"""(?<key>[^""]+)""\s*""(?<value>[^""]*)""",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-    public static List<GameEntry> DiscoverInstalledGames(
+    private static readonly HttpClient SteamStoreClient = new()
+    {
+        Timeout = TimeSpan.FromSeconds(15)
+    };
+
+    private static readonly SemaphoreSlim SteamStoreLookupThrottle = new(4, 4);
+
+    public static async Task<List<GameEntry>> DiscoverInstalledGamesAsync(
         bool includeLuaTools = false,
         string? luaToolsDirectory = null)
     {
-        List<GameEntry> games = [];
-        DiscoverSteamGames(games);
-        DiscoverEpicGames(games);
+        List<GameEntry> games = await Task.Run(() =>
+        {
+            List<GameEntry> discovered = [];
+            DiscoverSteamGames(discovered);
+            DiscoverEpicGames(discovered);
+            return discovered;
+        });
 
         if (includeLuaTools)
         {
-            games.AddRange(DiscoverLuaToolsGames(luaToolsDirectory));
+            games.AddRange(await DiscoverLuaToolsGamesAsync(luaToolsDirectory));
         }
 
         return games;
     }
 
-    public static List<GameEntry> DiscoverAllGames(
+    public static async Task<List<GameEntry>> DiscoverAllGamesAsync(
         IEnumerable<string> savedFolders,
         bool includeLuaTools = false,
         string? luaToolsDirectory = null)
     {
-        List<GameEntry> games = DiscoverInstalledGames(includeLuaTools, luaToolsDirectory);
+        List<GameEntry> games = await DiscoverInstalledGamesAsync(includeLuaTools, luaToolsDirectory);
 
         foreach (string folder in savedFolders.Distinct(StringComparer.OrdinalIgnoreCase))
         {
@@ -43,7 +55,8 @@ public static class GameDiscovery
 
             try
             {
-                games.AddRange(DiscoverFolder(folder));
+                List<GameEntry> folderGames = await Task.Run(() => DiscoverFolder(folder));
+                games.AddRange(folderGames);
             }
             catch
             {
@@ -157,7 +170,7 @@ public static class GameDiscovery
         return games;
     }
 
-    public static List<GameEntry> DiscoverLuaToolsGames(string? luaToolsDirectory = null)
+    public static async Task<List<GameEntry>> DiscoverLuaToolsGamesAsync(string? luaToolsDirectory = null)
     {
         List<GameEntry> games = [];
 
@@ -214,8 +227,9 @@ public static class GameDiscovery
 
             games.Add(new GameEntry
             {
+                // Use the file name temporarily if Steam has no store listing for this AppID.
                 Title = fileName,
-                Edition = "AppID: " + appId,
+                Edition = "",
                 ExecutablePath = "",
                 Platform = "LuaTools",
                 AppId = appId,
@@ -223,7 +237,71 @@ public static class GameDiscovery
             });
         }
 
+        Task[] nameLookups = games.Select(async game =>
+        {
+            string? storeName = await GetSteamStoreGameNameAsync(game.AppId!);
+
+            if (!string.IsNullOrWhiteSpace(storeName))
+            {
+                game.Title = storeName;
+            }
+        }).ToArray();
+
+        await Task.WhenAll(nameLookups);
         return games;
+    }
+
+    private static async Task<string?> GetSteamStoreGameNameAsync(string appId)
+    {
+        await SteamStoreLookupThrottle.WaitAsync();
+
+        try
+        {
+            string requestUrl = "https://store.steampowered.com/api/appdetails?appids="
+                                + Uri.EscapeDataString(appId)
+                                + "&filters=basic";
+
+            using HttpRequestMessage request = new(HttpMethod.Get, requestUrl);
+            request.Headers.UserAgent.ParseAdd("TheCrossroadsLauncher/1.0");
+
+            using HttpResponseMessage response = await SteamStoreClient.SendAsync(request);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            await using Stream responseStream = await response.Content.ReadAsStreamAsync();
+            using JsonDocument document = await JsonDocument.ParseAsync(responseStream);
+
+            if (!document.RootElement.TryGetProperty(appId, out JsonElement appResult)
+                || !appResult.TryGetProperty("success", out JsonElement success)
+                || success.ValueKind != JsonValueKind.True
+                || !appResult.TryGetProperty("data", out JsonElement data)
+                || !data.TryGetProperty("name", out JsonElement name)
+                || name.ValueKind != JsonValueKind.String)
+            {
+                return null;
+            }
+
+            return name.GetString();
+        }
+        catch (HttpRequestException)
+        {
+            return null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+        catch (TaskCanceledException)
+        {
+            return null;
+        }
+        finally
+        {
+            SteamStoreLookupThrottle.Release();
+        }
     }
 
     private static void DiscoverSteamGames(List<GameEntry> games)
