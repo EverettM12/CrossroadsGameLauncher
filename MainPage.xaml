@@ -51,6 +51,7 @@
                             <MenuFlyoutItem Text="App Settings" Click="AppSettingsButton_Click" />
                             <MenuFlyoutItem Text="Achievement Account Settings" Click="ConfigureAchievementsButton_Click" />
                             <MenuFlyoutItem Text="SteamGridDB Artwork Settings" Click="ConfigureArtworkButton_Click" />
+                            <MenuFlyoutItem Text="Fill Missing Game Covers" Click="FillMissingGameCoversButton_Click" />
                         </MenuFlyout>
                     </Button.Flyout>
                 </Button>

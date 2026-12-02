@@ -391,7 +391,7 @@ public sealed partial class MainPage : Page
 
         TextBlock explanation = new()
         {
-            Text = "Steam achievements require your 64-bit SteamID and a Steam Web API key. The key is stored in Windows Credential Locker. Your Steam profile and game details must be visible to the API.",
+            Text = "Enter your SteamID64 and Steam Web API key. Set your Steam profile and game details to Public.",
             TextWrapping = TextWrapping.Wrap,
             FontSize = 12,
             Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SecondaryTextBrush"]
@@ -676,7 +676,7 @@ public sealed partial class MainPage : Page
 
         content.Children.Add(new TextBlock
         {
-            Text = "Saved folders are included when you press Refresh. Crossroads does not scan them automatically at startup.",
+            Text = "Choose folders to include with Refresh.",
             TextWrapping = TextWrapping.Wrap,
             Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SecondaryTextBrush"]
         });
@@ -752,7 +752,7 @@ public sealed partial class MainPage : Page
 
         content.Children.Add(new TextBlock
         {
-            Text = "When enabled, Crossroads reads .lua filenames from this folder and uses the numeric Steam AppID in each filename. These entries launch through Steam; Crossroads does not execute or modify the Lua files.",
+            Text = "Import games from LuaTools .lua filenames.",
             TextWrapping = TextWrapping.Wrap,
             FontSize = 12,
             Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SecondaryTextBrush"]
@@ -844,7 +844,7 @@ public sealed partial class MainPage : Page
 
         content.Children.Add(new TextBlock
         {
-            Text = "Games matching these .exe or .xci paths are removed from the library and skipped during scans. The game files themselves are never deleted.",
+            Text = "Exclude selected executable or XCI files from the library.",
             TextWrapping = TextWrapping.Wrap,
             FontSize = 12,
             Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SecondaryTextBrush"]
@@ -1016,7 +1016,7 @@ public sealed partial class MainPage : Page
 
         content.Children.Add(new TextBlock
         {
-            Text = "Reset clears the Crossroads library, saved folders, ignored game paths, settings, artwork cache, and SteamGridDB key. Installed games are not removed.",
+            Text = "Reset the library, saved folders, ignored paths, settings, artwork, and SteamGridDB connection.",
             TextWrapping = TextWrapping.Wrap,
             FontSize = 12,
             Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SecondaryTextBrush"]
@@ -1049,7 +1049,7 @@ public sealed partial class MainPage : Page
         ContentDialog confirmation = new()
         {
             Title = "Reset Crossroads?",
-            Content = "This permanently clears the local game library, saved scan folders, ignored game paths, settings, cached artwork, and the SteamGridDB API key. It does not delete any installed games or game files.",
+            Content = "This removes your library entries and settings. Your installed games and files will remain.",
             PrimaryButtonText = "Reset App",
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Close,
@@ -1096,6 +1096,119 @@ public sealed partial class MainPage : Page
         }
     }
 
+    private async void FillMissingGameCoversButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!ArtworkService.HasApiKey())
+        {
+            await ShowMessageAsync(
+                "SteamGridDB is not configured",
+                "Open the library menu and choose SteamGridDB Artwork Settings to add your API key.");
+            return;
+        }
+
+        List<GameEntry> missingCoverGames = Games
+            .Where(game => string.IsNullOrWhiteSpace(game.ArtworkPath) || !File.Exists(game.ArtworkPath))
+            .ToList();
+
+        if (missingCoverGames.Count == 0)
+        {
+            await ShowMessageAsync("Missing game covers", "Every game in the library already has cover art.");
+            return;
+        }
+
+        ContentDialog confirmDialog = new()
+        {
+            Title = "Fill missing game covers?",
+            Content = $"Fill cover art for {missingCoverGames.Count} game(s) without covers?",
+            PrimaryButtonText = "Fill Covers",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = XamlRoot
+        };
+
+        if (await confirmDialog.ShowAsync() != ContentDialogResult.Primary)
+        {
+            return;
+        }
+
+        ScanProgress.IsActive = true;
+        int filledCount = 0;
+        int noMatchCount = 0;
+        int noCoverCount = 0;
+        int errorCount = 0;
+        string? lastError = null;
+
+        try
+        {
+            for (int index = 0; index < missingCoverGames.Count; index++)
+            {
+                GameEntry game = missingCoverGames[index];
+                StatusText.Text = $"Filling missing covers ({index + 1}/{missingCoverGames.Count}): {game.Title}";
+
+                try
+                {
+                    List<SteamGridDbGame> gameMatches = await ArtworkService.SearchGamesAsync(game.Title);
+
+                    if (gameMatches.Count == 0)
+                    {
+                        noMatchCount++;
+                        continue;
+                    }
+
+                    string normalizedTitle = game.Title.Trim();
+                    SteamGridDbGame selectedGame = gameMatches.FirstOrDefault(candidate =>
+                        string.Equals(candidate.Name.Trim(), normalizedTitle, StringComparison.OrdinalIgnoreCase))
+                        ?? gameMatches[0];
+
+                    List<SteamGridDbArtwork> artworkChoices = await ArtworkService.GetGridArtworkAsync(selectedGame.Id);
+                    SteamGridDbArtwork? selectedArtwork = artworkChoices
+                        .OrderByDescending(artwork => artwork.Score)
+                        .ThenBy(artwork => artwork.Id)
+                        .FirstOrDefault();
+
+                    if (selectedArtwork is null)
+                    {
+                        noCoverCount++;
+                        continue;
+                    }
+
+                    ArtworkCacheResult cachedArtwork = await ArtworkService.DownloadSelectedArtworkAsync(
+                        game.Id,
+                        selectedArtwork);
+
+                    game.ArtworkPath = cachedArtwork.Path;
+                    game.ArtworkSource = cachedArtwork.Source;
+                    filledCount++;
+                }
+                catch (Exception exception)
+                {
+                    errorCount++;
+                    lastError = $"{game.Title}: {exception.Message}";
+                }
+            }
+
+            RefreshVisibleGames();
+            await SaveLibraryAsync();
+
+            StatusText.Text = $"Missing-cover fill complete: {filledCount} filled"
+                + (noMatchCount > 0 ? $", {noMatchCount} no match" : "")
+                + (noCoverCount > 0 ? $", {noCoverCount} no cover" : "")
+                + (errorCount > 0 ? $", {errorCount} failed" : "")
+                + ".";
+
+            if (errorCount > 0)
+            {
+                await ShowMessageAsync(
+                    "Some missing covers could not be filled",
+                    lastError ?? "One or more SteamGridDB requests failed.");
+            }
+        }
+        finally
+        {
+            ScanProgress.IsActive = false;
+        }
+    }
+
     private async void ConfigureArtworkButton_Click(object sender, RoutedEventArgs e)
     {
         PasswordBox apiKeyBox = new()
@@ -1113,7 +1226,7 @@ public sealed partial class MainPage : Page
 
         TextBlock description = new()
         {
-            Text = "Crossroads uses SteamGridDB only. Artwork is never changed automatically; choose a cover yourself from a game's right-click menu. Your API key is stored in Windows Credential Locker.",
+            Text = "Choose covers manually or fill covers that are missing.",
             TextWrapping = TextWrapping.Wrap,
             FontSize = 12,
             Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SecondaryTextBrush"]
@@ -1348,7 +1461,7 @@ public sealed partial class MainPage : Page
             {
                 await ShowMessageAsync(
                     "No covers available",
-                    "SteamGridDB has no static 600×900 covers for this game.");
+                    "SteamGridDB has no cover available for this game.");
                 return;
             }
 
@@ -1415,7 +1528,7 @@ public sealed partial class MainPage : Page
             {
                 await ShowMessageAsync(
                     "No covers available",
-                    "SteamGridDB has no static 600×900 covers for this game.");
+                    "SteamGridDB has no cover available for this game.");
                 return;
             }
 
@@ -1746,7 +1859,7 @@ public sealed partial class MainPage : Page
         ContentDialog dialog = new()
         {
             Title = "Remove " + game.Title + "?",
-            Content = "This only removes the entry from Crossroads. It will not uninstall or delete the actual game.",
+            Content = "Remove this game from Crossroads? The installed game files will not be affected.",
             PrimaryButtonText = "Remove",
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Close,
@@ -1830,7 +1943,7 @@ public sealed partial class MainPage : Page
 
         TextBlock commandText = new()
         {
-            Text = "Ryujinx is launched with the selected XCI file and --fullscreen.",
+            Text = "XCI games open in Ryujinx in fullscreen.",
             FontSize = 12,
             TextWrapping = TextWrapping.Wrap,
             Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SecondaryTextBrush"]
