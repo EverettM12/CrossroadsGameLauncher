@@ -409,26 +409,33 @@
                         Foreground="{StaticResource SecondaryTextBrush}" />
                 </StackPanel>
 
-                <Grid
+                <ScrollViewer
                     Grid.Row="1"
-                    ColumnSpacing="16"
-                    RowSpacing="16"
-                    MaxWidth="316"
-                    HorizontalAlignment="Left"
-                    VerticalAlignment="Top">
+                    HorizontalScrollBarVisibility="Auto"
+                    VerticalScrollBarVisibility="Auto"
+                    HorizontalScrollMode="Enabled"
+                    VerticalScrollMode="Enabled"
+                    ZoomMode="Disabled">
+                    <Grid
+                        ColumnSpacing="16"
+                        RowSpacing="16"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Top">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="150" />
-                        <ColumnDefinition Width="150" />
+                        <ColumnDefinition Width="1500" />
+                        <ColumnDefinition Width="1500" />
                     </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions>
-                        <RowDefinition Height="60" />
-                        <RowDefinition Height="60" />
+                        <RowDefinition Height="600" />
+                        <RowDefinition Height="600" />
                     </Grid.RowDefinitions>
 
                     <Button
                         Grid.Row="0"
                         Grid.Column="0"
                         Click="AddGameButton_Click"
+                        Width="1500"
+                        Height="600"
                         Background="{StaticResource SurfaceBrush}"
                         Foreground="{StaticResource PrimaryTextBrush}"
                         BorderBrush="{StaticResource BorderBrush}"
@@ -448,6 +455,8 @@
                         Grid.Row="0"
                         Grid.Column="1"
                         Click="ScanButton_Click"
+                        Width="1500"
+                        Height="600"
                         Background="{StaticResource SurfaceBrush}"
                         Foreground="{StaticResource PrimaryTextBrush}"
                         BorderBrush="{StaticResource BorderBrush}"
@@ -467,6 +476,8 @@
                         Grid.Row="1"
                         Grid.Column="0"
                         Click="ScanFolderButton_Click"
+                        Width="1500"
+                        Height="600"
                         Background="{StaticResource SurfaceBrush}"
                         Foreground="{StaticResource PrimaryTextBrush}"
                         BorderBrush="{StaticResource BorderBrush}"
@@ -486,6 +497,8 @@
                         Grid.Row="1"
                         Grid.Column="1"
                         Click="SetRyujinxButton_Click"
+                        Width="1500"
+                        Height="600"
                         Background="{StaticResource SurfaceBrush}"
                         Foreground="{StaticResource PrimaryTextBrush}"
                         BorderBrush="{StaticResource BorderBrush}"
@@ -500,7 +513,8 @@
                             </StackPanel>
                         </StackPanel>
                     </Button>
-                </Grid>
+                    </Grid>
+                </ScrollViewer>
             </Grid>
 
         </Grid>
