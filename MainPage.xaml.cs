@@ -179,7 +179,7 @@ public sealed partial class MainPage : Page
     private async void ScanButton_Click(object sender, RoutedEventArgs e)
     {
         await RunScanAsync(
-            () => GameDiscovery.DiscoverInstalledGames(
+            () => GameDiscovery.DiscoverInstalledGamesAsync(
                 _preferences.IncludeLuaToolsGames,
                 _preferences.LuaToolsDirectory),
             "installed games");
@@ -222,7 +222,18 @@ public sealed partial class MainPage : Page
         }
     }
 
-    private async Task RunScanAsync(Func<List<GameEntry>> scanAction, string sourceName, bool showCompletion = true)
+    private Task RunScanAsync(
+        Func<List<GameEntry>> scanAction,
+        string sourceName,
+        bool showCompletion = true)
+    {
+        return RunScanAsync(() => Task.Run(scanAction), sourceName, showCompletion);
+    }
+
+    private async Task RunScanAsync(
+        Func<Task<List<GameEntry>>> scanAction,
+        string sourceName,
+        bool showCompletion = true)
     {
         
         RefreshButton.IsEnabled = false;
@@ -231,9 +242,10 @@ public sealed partial class MainPage : Page
 
         try
         {
-            List<GameEntry> discoveredGames = await Task.Run(scanAction);
+            List<GameEntry> discoveredGames = await scanAction();
             int addedCount = 0;
             int ignoredCount = 0;
+            bool metadataChanged = false;
 
             List<GameEntry> previouslyAddedIgnoredGames = Games.Where(IsGameIgnored).ToList();
             foreach (GameEntry ignoredGame in previouslyAddedIgnoredGames)
@@ -255,6 +267,27 @@ public sealed partial class MainPage : Page
                     discovered.LauncherPath = _preferences.RyujinxExecutablePath;
                 }
 
+                if (discovered.Platform.Equals("LuaTools", StringComparison.OrdinalIgnoreCase)
+                    && !string.IsNullOrWhiteSpace(discovered.AppId))
+                {
+                    GameEntry? existingLuaToolsGame = Games.FirstOrDefault(existing =>
+                        existing.Platform.Equals("LuaTools", StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(existing.AppId, discovered.AppId, StringComparison.OrdinalIgnoreCase));
+
+                    if (existingLuaToolsGame is not null)
+                    {
+                        if (!string.Equals(existingLuaToolsGame.Title, discovered.Title, StringComparison.Ordinal)
+                            || !string.IsNullOrEmpty(existingLuaToolsGame.Edition))
+                        {
+                            existingLuaToolsGame.Title = discovered.Title;
+                            existingLuaToolsGame.Edition = "";
+                            metadataChanged = true;
+                        }
+
+                        continue;
+                    }
+                }
+
                 if (Games.Any(existing => IsDuplicate(existing, discovered)))
                 {
                     continue;
@@ -264,7 +297,7 @@ public sealed partial class MainPage : Page
                 addedCount++;
             }
 
-            if (addedCount > 0 || previouslyAddedIgnoredGames.Count > 0)
+            if (addedCount > 0 || previouslyAddedIgnoredGames.Count > 0 || metadataChanged)
             {
                 RefreshVisibleGames();
                 await SaveLibraryAsync();
@@ -333,7 +366,7 @@ public sealed partial class MainPage : Page
     private async void RefreshButton_Click(object sender, RoutedEventArgs e)
     {
         await RunScanAsync(
-            () => GameDiscovery.DiscoverAllGames(
+            () => GameDiscovery.DiscoverAllGamesAsync(
                 _preferences.ScanFolders,
                 _preferences.IncludeLuaToolsGames,
                 _preferences.LuaToolsDirectory),
