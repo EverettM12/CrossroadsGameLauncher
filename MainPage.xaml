@@ -422,20 +422,20 @@
                         HorizontalAlignment="Left"
                         VerticalAlignment="Top">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="1500" />
-                        <ColumnDefinition Width="1500" />
+                        <ColumnDefinition Width="400" />
+                        <ColumnDefinition Width="400" />
                     </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions>
-                        <RowDefinition Height="600" />
-                        <RowDefinition Height="600" />
+                        <RowDefinition Height="150" />
+                        <RowDefinition Height="150" />
                     </Grid.RowDefinitions>
 
                     <Button
                         Grid.Row="0"
                         Grid.Column="0"
                         Click="AddGameButton_Click"
-                        Width="1500"
-                        Height="600"
+                        Width="400"
+                        Height="150"
                         Background="{StaticResource SurfaceBrush}"
                         Foreground="{StaticResource PrimaryTextBrush}"
                         BorderBrush="{StaticResource BorderBrush}"
@@ -455,8 +455,8 @@
                         Grid.Row="0"
                         Grid.Column="1"
                         Click="ScanButton_Click"
-                        Width="1500"
-                        Height="600"
+                        Width="400"
+                        Height="150"
                         Background="{StaticResource SurfaceBrush}"
                         Foreground="{StaticResource PrimaryTextBrush}"
                         BorderBrush="{StaticResource BorderBrush}"
@@ -476,8 +476,8 @@
                         Grid.Row="1"
                         Grid.Column="0"
                         Click="ScanFolderButton_Click"
-                        Width="1500"
-                        Height="600"
+                        Width="400"
+                        Height="150"
                         Background="{StaticResource SurfaceBrush}"
                         Foreground="{StaticResource PrimaryTextBrush}"
                         BorderBrush="{StaticResource BorderBrush}"
@@ -497,8 +497,8 @@
                         Grid.Row="1"
                         Grid.Column="1"
                         Click="SetRyujinxButton_Click"
-                        Width="1500"
-                        Height="600"
+                        Width="400"
+                        Height="150"
                         Background="{StaticResource SurfaceBrush}"
                         Foreground="{StaticResource PrimaryTextBrush}"
                         BorderBrush="{StaticResource BorderBrush}"
