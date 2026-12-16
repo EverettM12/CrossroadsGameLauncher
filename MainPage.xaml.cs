@@ -18,6 +18,7 @@ public sealed partial class MainPage : Page
 {
     public ObservableCollection<GameEntry> Games { get; } = [];
     public ObservableCollection<GameEntry> VisibleGames { get; } = [];
+    public ObservableCollection<GameGroup> PlatformGroups { get; } = [];
 
     private AppPreferences _preferences = new();
     private bool _hasLoaded;
