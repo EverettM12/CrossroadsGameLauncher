@@ -120,6 +120,13 @@ public sealed partial class MainPage : Page
             }
 
             StatusText.Text = "Library loaded.";
+
+            if (_preferences.ShowWelcomeOnNextLaunch)
+            {
+                await ShowWelcomeDialogAsync();
+                _preferences.ShowWelcomeOnNextLaunch = false;
+                await SavePreferencesAsync();
+            }
         }
         catch (Exception exception)
         {
@@ -805,19 +812,28 @@ public sealed partial class MainPage : Page
         CheckBox keepIgnoredItemsCheckBox = new()
         {
             Content = "Keep ignored games and ignored file paths",
-            IsChecked = true,
+            IsChecked = false,
             Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["PrimaryTextBrush"]
         };
 
         CheckBox keepCustomGamesCheckBox = new()
         {
             Content = "Keep custom games and their saved tile order",
-            IsChecked = true,
+            IsChecked = false,
+            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["PrimaryTextBrush"]
+        };
+
+        CheckBox keepSteamGridDbApiKeyCheckBox = new()
+        {
+            Content = "Keep SteamGridDB API key",
+            IsChecked = false,
+            IsEnabled = ArtworkService.HasApiKey(),
             Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["PrimaryTextBrush"]
         };
 
         confirmationContent.Children.Add(keepIgnoredItemsCheckBox);
         confirmationContent.Children.Add(keepCustomGamesCheckBox);
+        confirmationContent.Children.Add(keepSteamGridDbApiKeyCheckBox);
 
         ContentDialog confirmation = new()
         {
@@ -840,11 +856,20 @@ public sealed partial class MainPage : Page
         {
             bool keepIgnoredItems = keepIgnoredItemsCheckBox.IsChecked == true;
             bool keepCustomGames = keepCustomGamesCheckBox.IsChecked == true;
+            bool keepSteamGridDbApiKey = keepSteamGridDbApiKeyCheckBox.IsChecked == true;
 
+            Dictionary<string, int> savedCustomOrder = new(StringComparer.Ordinal);
+            for (int index = 0; index < _preferences.CustomGameOrder.Count; index++)
+            {
+                savedCustomOrder[_preferences.CustomGameOrder[index]] = index;
+            }
+
+            // The saved custom order can contain every library entry. Only retain
+            // manually added entries when the user chooses to keep custom games.
             List<GameEntry> gamesToKeep = keepCustomGames
-                ? Games.Where(game =>
-                        _preferences.CustomGameOrder.Contains(game.Id, StringComparer.Ordinal)
-                        || IsUserAddedGame(game))
+                ? Games.Where(IsUserAddedGame)
+                    .OrderBy(game => GetCustomOrderIndex(game, savedCustomOrder))
+                    .ThenBy(game => Games.IndexOf(game))
                     .ToList()
                 : [];
 
@@ -853,7 +878,7 @@ public sealed partial class MainPage : Page
                 .ToHashSet(StringComparer.Ordinal);
 
             List<string> customOrderToKeep = keepCustomGames
-                ? _preferences.CustomGameOrder.Where(keptGameIds.Contains).ToList()
+                ? gamesToKeep.Select(game => game.Id).ToList()
                 : [];
 
             List<GameEntry> ignoredGamesToKeep = keepIgnoredItems
@@ -875,13 +900,18 @@ public sealed partial class MainPage : Page
                 IgnoredGames = ignoredGamesToKeep,
                 IgnoredGamePaths = ignoredPathsToKeep,
                 CustomGameOrder = customOrderToKeep,
-                GameSortMode = gamesToKeep.Count > 0 ? "Custom" : "LatestAdditions"
+                GameSortMode = gamesToKeep.Count > 0 ? "Custom" : "LatestAdditions",
+                ShowWelcomeOnNextLaunch = true
             };
 
             await GameLibraryStore.SaveAsync(Games);
             await AppPreferencesStore.SaveAsync(_preferences);
 
-            CredentialStore.Remove("SteamGridDB");
+            if (!keepSteamGridDbApiKey)
+            {
+                CredentialStore.Remove("SteamGridDB");
+            }
+
             CredentialStore.Remove("IGDB.ClientId");
             CredentialStore.Remove("IGDB.ClientSecret");
 
@@ -898,7 +928,9 @@ public sealed partial class MainPage : Page
             SortModeButton.Content = GetSortModeLabel(_preferences.GameSortMode);
             RefreshVisibleGames();
             StatusText.Text = "Crossroads has been reset.";
-            await ShowMessageAsync("Reset complete", "Crossroads has been reset. Your selected saved items were kept.");
+            await ShowMessageAsync(
+                "Reset complete",
+                "Crossroads has been reset. Your selected saved items were kept. The welcome message will appear the next time you open Crossroads.");
         }
         catch (Exception exception)
         {
@@ -911,6 +943,46 @@ public sealed partial class MainPage : Page
         return game.Platform.Equals("Manual", StringComparison.OrdinalIgnoreCase)
                || game.Platform.Equals("Folder", StringComparison.OrdinalIgnoreCase)
                || game.Platform.Equals("Command", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private async Task ShowWelcomeDialogAsync()
+    {
+        StackPanel content = new()
+        {
+            Width = 420,
+            Spacing = 14
+        };
+
+        TextBlock welcomeText = new()
+        {
+            Text = "This free software is the place to access all of your games in one spot. Just scan your computer for Steam, Epic Games, Xbox, Ryujinx if you want, and LuaTools if you use that... Or just add your own games and applications.\n\nYou can upload custom game covers or use an API key from SteamGridDB to fetch images from in the app.",
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = 14,
+            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["PrimaryTextBrush"]
+        };
+
+        TextBlock studioText = new()
+        {
+            Text = "M12 Studios 2026",
+            FontSize = 12,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            TextAlignment = TextAlignment.Center,
+            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["MutedBrush"]
+        };
+
+        content.Children.Add(welcomeText);
+        content.Children.Add(studioText);
+
+        ContentDialog dialog = new()
+        {
+            Title = "Welcome!",
+            Content = content,
+            PrimaryButtonText = "Get Started",
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = XamlRoot
+        };
+
+        await dialog.ShowAsync();
     }
 
     private async void FillMissingGameCoversButton_Click(object sender, RoutedEventArgs e)
