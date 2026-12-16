@@ -419,7 +419,7 @@ public sealed partial class MainPage : Page
             "all saved locations");
     }
 
-    private async void AppSettingsButton_Click(object sender, RoutedEventArgs e)
+    private async void LuaToolsSettingsButton_Click(object sender, RoutedEventArgs e)
     {
         StackPanel content = new()
         {
