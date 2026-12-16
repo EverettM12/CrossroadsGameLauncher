@@ -992,17 +992,21 @@ public sealed partial class MainPage : Page
             : "SteamGridDB settings saved.";
     }
 
-    private async void GameTile_Click(object sender, RoutedEventArgs e)
+    private async void GamesGrid_ItemClick(object sender, ItemClickEventArgs e)
     {
-        if (sender is not FrameworkElement element || element.DataContext is not GameEntry game)
+        if (e.ClickedItem is not GameEntry game)
         {
             return;
         }
 
         try
         {
-            await GameLauncher.LaunchAsync(game);
-            App.MainWindow?.Minimize();
+            bool launched = await GameLauncher.LaunchAsync(game);
+
+            if (launched)
+            {
+                App.MainWindow?.Minimize();
+            }
         }
         catch (Exception exception)
         {
@@ -2019,6 +2023,7 @@ public sealed partial class MainPage : Page
                                      && string.IsNullOrWhiteSpace(searchText);
         GamesGrid.CanDragItems = allowCustomReordering;
         GamesGrid.CanReorderItems = allowCustomReordering;
+        GamesGrid.AllowDrop = allowCustomReordering;
         UpdateLibraryDisplay();
     }
 
