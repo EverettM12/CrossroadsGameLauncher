@@ -6,6 +6,8 @@ public sealed class AppPreferences
     public List<string> ScanFolders { get; set; } = [];
     public List<string> IgnoredGamePaths { get; set; } = [];
     public bool IncludeLuaToolsGames { get; set; }
+    public string GameSortMode { get; set; } = "LatestAdditions";
+    public List<string> CustomGameOrder { get; set; } = [];
 
     public string LuaToolsDirectory { get; set; } = DefaultLuaToolsDirectory;
     public string SteamId64 { get; set; } = "";
