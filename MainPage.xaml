@@ -20,7 +20,7 @@
             <ItemsWrapGrid Orientation="Horizontal" ItemWidth="214" ItemHeight="358" />
         </ItemsPanelTemplate>
         <ItemsPanelTemplate x:Key="PlatformGroupsItemsPanel">
-            <ItemsStackPanel Orientation="Vertical" />
+            <ItemsWrapGrid Orientation="Horizontal" MaximumRowsOrColumns="1" />
         </ItemsPanelTemplate>
     </Page.Resources>
 
