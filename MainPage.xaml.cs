@@ -2351,7 +2351,6 @@ public sealed partial class MainPage : Page
         bool showPlatformGroups = string.Equals(_preferences.GameSortMode, "Platform", StringComparison.Ordinal);
         if (showPlatformGroups)
         {
-            GamesGrid.ItemsPanel = (ItemsPanelTemplate)Resources["PlatformGroupsItemsPanel"];
             PlatformGroups.Clear();
 
             foreach (IGrouping<string, GameEntry> group in sortedGames
