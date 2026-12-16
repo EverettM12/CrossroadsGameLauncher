@@ -48,6 +48,20 @@ public sealed partial class MainPage : Page
             _preferences = await AppPreferencesStore.LoadAsync();
             _preferences.ScanFolders ??= [];
             _preferences.IgnoredGamePaths ??= [];
+            _preferences.CustomGameOrder ??= [];
+
+            if (_preferences.GameSortMode is not ("LatestAdditions" or "Alphabetical" or "MostPlayed" or "Custom"))
+            {
+                _preferences.GameSortMode = "LatestAdditions";
+            }
+
+            SortModeComboBox.SelectedIndex = _preferences.GameSortMode switch
+            {
+                "Alphabetical" => 1,
+                "MostPlayed" => 2,
+                "Custom" => 3,
+                _ => 0
+            };
 
             if (string.IsNullOrWhiteSpace(_preferences.LuaToolsDirectory))
             {
@@ -104,6 +118,36 @@ public sealed partial class MainPage : Page
     private void LibrarySearchBox_TextChanged(object sender, TextChangedEventArgs e)
     {
         RefreshVisibleGames();
+    }
+
+    private void SortModeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (SortModeComboBox.SelectedIndex < 0)
+        {
+            return;
+        }
+
+        _preferences.GameSortMode = SortModeComboBox.SelectedIndex switch
+        {
+            1 => "Alphabetical",
+            2 => "MostPlayed",
+            3 => "Custom",
+            _ => "LatestAdditions"
+        };
+
+        RefreshVisibleGames();
+        _ = SavePreferencesAsync();
+    }
+
+    private async void GamesGrid_DragItemsCompleted(ListViewBase sender, DragItemsCompletedEventArgs e)
+    {
+        if (!string.Equals(_preferences.GameSortMode, "Custom", StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _preferences.CustomGameOrder = VisibleGames.Select(game => game.Id).ToList();
+        await SavePreferencesAsync();
     }
 
     private async Task SavePreferencesAsync()
@@ -1589,7 +1633,7 @@ public sealed partial class MainPage : Page
         TextBox launchArgumentsBox = new()
         {
             Header = "Launch arguments",
-            PlaceholderText = "Optional arguments, e.g. /c \"\"D:\\Games\\Launch.bat\"\"",
+            PlaceholderText = "Optional arguments, e.g. /c \"\"D:\\Games\\game\\run.bat\"\"",
             Text = existing?.LaunchArguments ?? "",
             AcceptsReturn = false,
             TextWrapping = TextWrapping.NoWrap
@@ -1697,7 +1741,7 @@ public sealed partial class MainPage : Page
                 : Visibility.Collapsed;
 
             launchArgumentsBox.PlaceholderText = useCommandMode
-                ? "cmd.exe arguments, e.g. /c \"\"D:\\Games\\Launch.bat\"\""
+                ? "cmd.exe arguments, e.g. /c \"\"D:\\Games\\game\\run.bat\"\""
                 : "Optional arguments passed to the selected executable";
         }
 
@@ -1881,6 +1925,7 @@ public sealed partial class MainPage : Page
         return new GameEntry
         {
             Id = existing?.Id ?? Guid.NewGuid().ToString("N"),
+            AddedAtUtc = existing?.AddedAtUtc ?? DateTime.UtcNow,
             Title = titleBox.Text.Trim(),
             Edition = editionBox.Text.Trim(),
             ExecutablePath = platformManaged ? existing!.ExecutablePath : savedGamePath,
@@ -1925,9 +1970,6 @@ public sealed partial class MainPage : Page
     private void RefreshVisibleGames()
     {
         string searchText = LibrarySearchBox.Text.Trim();
-
-        VisibleGames.Clear();
-
         IEnumerable<GameEntry> matchingGames = Games;
 
         if (!string.IsNullOrWhiteSpace(searchText))
@@ -1937,12 +1979,51 @@ public sealed partial class MainPage : Page
                 || game.Edition.Contains(searchText, StringComparison.OrdinalIgnoreCase));
         }
 
+        switch (_preferences.GameSortMode)
+        {
+            case "LatestAdditions":
+                matchingGames = matchingGames.OrderByDescending(game => game.AddedAtUtc);
+                break;
+            case "Alphabetical":
+                matchingGames = matchingGames.OrderBy(game => game.Title, StringComparer.OrdinalIgnoreCase);
+                break;
+            case "Custom":
+                Dictionary<string, int> customOrder = new(StringComparer.Ordinal);
+                for (int index = 0; index < _preferences.CustomGameOrder.Count; index++)
+                {
+                    customOrder[_preferences.CustomGameOrder[index]] = index;
+                }
+
+                matchingGames = matchingGames
+                    .OrderBy(game => GetCustomOrderIndex(game, customOrder))
+                    .ThenBy(game => Games.IndexOf(game));
+                break;
+            case "MostPlayed":
+                // Play-count tracking is intentionally not implemented yet; retain library order.
+                break;
+        }
+
+        VisibleGames.Clear();
         foreach (GameEntry game in matchingGames)
         {
             VisibleGames.Add(game);
         }
 
+        bool allowCustomReordering = string.Equals(_preferences.GameSortMode, "Custom", StringComparison.Ordinal)
+                                     && string.IsNullOrWhiteSpace(searchText);
+        GamesGrid.CanDragItems = allowCustomReordering;
+        GamesGrid.CanReorderItems = allowCustomReordering;
         UpdateLibraryDisplay();
+    }
+
+    private static int GetCustomOrderIndex(GameEntry game, Dictionary<string, int> customOrder)
+    {
+        if (customOrder.TryGetValue(game.Id, out int index))
+        {
+            return index;
+        }
+
+        return int.MaxValue;
     }
 
     private void UpdateLibraryDisplay()
