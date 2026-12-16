@@ -865,7 +865,7 @@ public sealed partial class MainPage : Page
                 IgnoredGames = ignoredGamesToKeep,
                 IgnoredGamePaths = ignoredPathsToKeep,
                 CustomGameOrder = customOrderToKeep,
-                GameSortMode = customOrderToKeep.Count > 0 ? "Custom" : "LatestAdditions"
+                GameSortMode = gamesToKeep.Count > 0 ? "Custom" : "LatestAdditions"
             };
 
             await GameLibraryStore.SaveAsync(Games);
@@ -1207,8 +1207,8 @@ public sealed partial class MainPage : Page
 
     private async void ViewIgnoredButton_Click(object sender, RoutedEventArgs e)
     {
-        double dialogWidth = Math.Min(920, Math.Max(600, XamlRoot.Size.Width - 80));
-        double contentWidth = dialogWidth - 56;
+        double dialogWidth = Math.Max(400, Math.Min(920, XamlRoot.Size.Width - 64));
+        double contentWidth = dialogWidth - 48;
 
         StackPanel content = new()
         {
@@ -2340,6 +2340,7 @@ public sealed partial class MainPage : Page
         bool showPlatformGroups = string.Equals(_preferences.GameSortMode, "Platform", StringComparison.Ordinal);
         if (showPlatformGroups)
         {
+            GamesGrid.ItemsPanel = (ItemsPanelTemplate)Resources["PlatformGroupsItemsPanel"];
             PlatformGroups.Clear();
 
             foreach (IGrouping<string, GameEntry> group in sortedGames
@@ -2356,6 +2357,7 @@ public sealed partial class MainPage : Page
         }
         else
         {
+            GamesGrid.ItemsPanel = (ItemsPanelTemplate)Resources["LibraryTileItemsPanel"];
             GamesGrid.ItemsSource = VisibleGames;
         }
 
