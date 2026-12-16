@@ -35,6 +35,16 @@ public sealed partial class MainPage : Page
         HomePagePanel.Visibility = Visibility.Visible;
     }
 
+    private void SortModeButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button button || Resources["SortModeFlyout"] is not MenuFlyout sortFlyout)
+        {
+            return;
+        }
+
+        sortFlyout.ShowAt(button, new Windows.Foundation.Point(0, button.ActualHeight));
+    }
+
     private async void MainPage_Loaded(object sender, RoutedEventArgs e)
     {
         if (_hasLoaded)
