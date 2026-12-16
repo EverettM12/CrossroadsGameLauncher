@@ -13,6 +13,10 @@ public sealed class GameEntry
 
     // Steam uses AppId. Epic uses AppId with its namespace and catalog ID.
     public string? AppId { get; set; }
+
+    // Xbox PC games launch through their registered AppsFolder identity.
+    public string? ApplicationUserModelId { get; set; }
+
     public string? LaunchNamespace { get; set; }
     public string? CatalogItemId { get; set; }
     public string? InstallLocation { get; set; }
