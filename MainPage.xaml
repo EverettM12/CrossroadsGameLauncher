@@ -60,7 +60,11 @@
                             <MenuFlyoutItem Text="Scan Installed Games" Click="ScanButton_Click" />
                             <MenuFlyoutItem Text="Scan Folder" Click="ScanFolderButton_Click" />
                             <MenuFlyoutSeparator />
-                            <MenuFlyoutItem Text="Set Ryujinx Executable" Click="SetRyujinxButton_Click" />
+                            <MenuFlyoutItem x:Name="RyujinxExecutableMenuItem" Text="Set Ryujinx Executable — Not Set" Click="SetRyujinxButton_Click">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon x:Name="RyujinxExecutableStatusIcon" Glyph="&#xE73E;" Foreground="#FF82C78A" Visibility="Collapsed" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
                             <MenuFlyoutSeparator />
                             <MenuFlyoutItem Text="App Settings" Click="AppSettingsButton_Click" />
                             <MenuFlyoutItem Text="SteamGridDB Artwork Settings" Click="ConfigureArtworkButton_Click" />
