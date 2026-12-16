@@ -873,10 +873,6 @@ public sealed partial class MainPage : Page
                     .ToList()
                 : [];
 
-            HashSet<string> keptGameIds = gamesToKeep
-                .Select(game => game.Id)
-                .ToHashSet(StringComparer.Ordinal);
-
             List<string> customOrderToKeep = keepCustomGames
                 ? gamesToKeep.Select(game => game.Id).ToList()
                 : [];
@@ -978,6 +974,7 @@ public sealed partial class MainPage : Page
             Title = "Welcome!",
             Content = content,
             PrimaryButtonText = "Get Started",
+            CloseButtonText = "Close",
             DefaultButton = ContentDialogButton.Primary,
             XamlRoot = XamlRoot
         };
