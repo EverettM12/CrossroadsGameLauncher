@@ -589,186 +589,6 @@ public sealed partial class MainPage : Page
 
         content.Children.Add(new TextBlock
         {
-            Text = "Ignored game files",
-            FontSize = 15,
-            FontWeight = FontWeights.SemiBold,
-            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["PrimaryTextBrush"]
-        });
-
-        content.Children.Add(new TextBlock
-        {
-            Text = "Exclude selected executable or XCI files from the library.",
-            TextWrapping = TextWrapping.Wrap,
-            FontSize = 12,
-            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SecondaryTextBrush"]
-        });
-
-        TextBox ignoredPathBox = new()
-        {
-            Header = "Executable or XCI path",
-            PlaceholderText = @"D:\Games\Example\Game.exe",
-            TextWrapping = TextWrapping.NoWrap
-        };
-
-        Button browseIgnoredPathButton = new()
-        {
-            Content = "Browse",
-            Padding = new Thickness(12, 8, 12, 8),
-            VerticalAlignment = VerticalAlignment.Bottom
-        };
-
-        Button addIgnoredPathButton = new()
-        {
-            Content = "Ignore path",
-            Padding = new Thickness(12, 8, 12, 8),
-            VerticalAlignment = VerticalAlignment.Bottom
-        };
-
-        Grid ignoredPathEntryRow = new() { ColumnSpacing = 8 };
-        ignoredPathEntryRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        ignoredPathEntryRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        ignoredPathEntryRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        ignoredPathEntryRow.Children.Add(ignoredPathBox);
-        Grid.SetColumn(browseIgnoredPathButton, 1);
-        ignoredPathEntryRow.Children.Add(browseIgnoredPathButton);
-        Grid.SetColumn(addIgnoredPathButton, 2);
-        ignoredPathEntryRow.Children.Add(addIgnoredPathButton);
-        content.Children.Add(ignoredPathEntryRow);
-
-        StackPanel ignoredPathRows = new() { Spacing = 8 };
-
-        void RefreshIgnoredPathRows()
-        {
-            ignoredPathRows.Children.Clear();
-
-            if (_preferences.IgnoredGamePaths.Count == 0)
-            {
-                ignoredPathRows.Children.Add(new TextBlock
-                {
-                    Text = "No ignored game files.",
-                    Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["MutedBrush"]
-                });
-                return;
-            }
-
-            foreach (string ignoredPath in _preferences.IgnoredGamePaths.ToList())
-            {
-                Grid row = new() { ColumnSpacing = 8 };
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-                TextBlock pathText = new()
-                {
-                    Text = ignoredPath,
-                    TextTrimming = TextTrimming.CharacterEllipsis,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["PrimaryTextBrush"]
-                };
-
-                Button removeButton = new()
-                {
-                    Content = "Remove",
-                    Padding = new Thickness(10, 5, 10, 5)
-                };
-
-                removeButton.Click += async (_, _) =>
-                {
-                    _preferences.IgnoredGamePaths.RemoveAll(path => SamePath(path, ignoredPath));
-                    await SavePreferencesAsync();
-                    RefreshIgnoredPathRows();
-                    StatusText.Text = "Ignore removed. Use Refresh to discover the game again.";
-                };
-
-                row.Children.Add(pathText);
-                Grid.SetColumn(removeButton, 1);
-                row.Children.Add(removeButton);
-                ignoredPathRows.Children.Add(row);
-            }
-        }
-
-        browseIgnoredPathButton.Click += async (_, _) =>
-        {
-            try
-            {
-                FileOpenPicker picker = new();
-                picker.FileTypeFilter.Add(".exe");
-                picker.FileTypeFilter.Add(".xci");
-
-                if (App.MainWindow is not null)
-                {
-                    InitializeWithWindow.Initialize(picker, App.MainWindow.WindowHandle);
-                }
-
-                StorageFile? file = await picker.PickSingleFileAsync();
-                if (file is not null)
-                {
-                    ignoredPathBox.Text = file.Path;
-                }
-            }
-            catch (Exception exception)
-            {
-                await ShowMessageAsync("File picker could not be opened", exception.Message);
-            }
-        };
-
-        addIgnoredPathButton.Click += async (_, _) =>
-        {
-            string enteredPath = ignoredPathBox.Text.Trim().Trim('"');
-            if (string.IsNullOrWhiteSpace(enteredPath))
-            {
-                await ShowMessageAsync("Path required", "Enter or browse to an .exe or .xci file path.");
-                return;
-            }
-
-            string extension = Path.GetExtension(enteredPath);
-            if (!extension.Equals(".exe", StringComparison.OrdinalIgnoreCase)
-                && !extension.Equals(".xci", StringComparison.OrdinalIgnoreCase))
-            {
-                await ShowMessageAsync("Unsupported file", "Ignored paths must point to an .exe or .xci file.");
-                return;
-            }
-
-            string normalizedPath;
-            try
-            {
-                normalizedPath = Path.GetFullPath(enteredPath);
-            }
-            catch (Exception exception)
-            {
-                await ShowMessageAsync("Invalid path", exception.Message);
-                return;
-            }
-
-            if (_preferences.IgnoredGamePaths.Any(path => SamePath(path, normalizedPath)))
-            {
-                await ShowMessageAsync("Already ignored", "That file path is already on the ignored list.");
-                return;
-            }
-
-            _preferences.IgnoredGamePaths.Add(normalizedPath);
-            List<GameEntry> removedGames = Games.Where(IsGameIgnored).ToList();
-            foreach (GameEntry removedGame in removedGames)
-            {
-                Games.Remove(removedGame);
-            }
-
-            await SavePreferencesAsync();
-            if (removedGames.Count > 0)
-            {
-                RefreshVisibleGames();
-                await SaveLibraryAsync();
-            }
-
-            ignoredPathBox.Text = "";
-            RefreshIgnoredPathRows();
-            StatusText.Text = "Ignored path added. Removed " + removedGames.Count + " matching library entries.";
-        };
-
-        RefreshIgnoredPathRows();
-        content.Children.Add(ignoredPathRows);
-
-        content.Children.Add(new TextBlock
-        {
             Text = "Reset the library, saved folders, ignored paths, settings, artwork, and SteamGridDB connection.",
             TextWrapping = TextWrapping.Wrap,
             FontSize = 12,
@@ -776,27 +596,20 @@ public sealed partial class MainPage : Page
         });
         ContentDialog dialog = new()
         {
-            Title = "App Settings",
-            Content = new ScrollViewer
-            {
-                Content = content,
-                MaxHeight = 520,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto
-            },
-            PrimaryButtonText = "Reset App",
+            Title = "LuaTools Settings",
+            Content = content,
             CloseButtonText = "Close",
             DefaultButton = ContentDialogButton.Close,
             XamlRoot = XamlRoot
         };
 
-        ContentDialogResult result = await dialog.ShowAsync();
-
-        if (result == ContentDialogResult.Primary)
-        {
-            await ConfirmResetAppAsync();
-        }
+        await dialog.ShowAsync();
     }
 
+    private async void ResetAppMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        await ConfirmResetAppAsync();
+    }
     private async Task ConfirmResetAppAsync()
     {
         StackPanel confirmationContent = new()
@@ -1504,6 +1317,9 @@ public sealed partial class MainPage : Page
         };
 
         dialog.Resources["ContentDialogMaxWidth"] = dialogWidth;
+        dialog.HorizontalAlignment = HorizontalAlignment.Right;
+        dialog.VerticalAlignment = VerticalAlignment.Top;
+        dialog.Margin = new Thickness(0, 20, 20, 0);
         await dialog.ShowAsync();
     }
 
