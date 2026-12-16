@@ -59,19 +59,21 @@
                             <MenuFlyoutSeparator />
                             <MenuFlyoutItem Text="Scan Installed Games" Click="ScanButton_Click" />
                             <MenuFlyoutItem Text="Scan Folder" Click="ScanFolderButton_Click" />
+                            <MenuFlyoutItem Text="View Ignored" Click="ViewIgnoredButton_Click" />
                             <MenuFlyoutSeparator />
                             <MenuFlyoutItem x:Name="RyujinxExecutableMenuItem" Text="Set Ryujinx Executable — Not Set" Click="SetRyujinxButton_Click">
                                 <MenuFlyoutItem.Icon>
                                     <FontIcon x:Name="RyujinxExecutableStatusIcon" Glyph="&#xE73E;" Foreground="#FF82C78A" Visibility="Collapsed" />
                                 </MenuFlyoutItem.Icon>
                             </MenuFlyoutItem>
-                            <MenuFlyoutSeparator />
                             <MenuFlyoutItem Text="LuaTools Settings" Click="LuaToolsSettingsButton_Click" />
-                            <MenuFlyoutItem Text="SteamGridDB Artwork Settings" Click="ConfigureArtworkButton_Click" />
                             <MenuFlyoutSeparator />
+                            <MenuFlyoutItem x:Name="SteamGridDbSettingsMenuItem" Text="SteamGridDB Artwork Settings — Not Set" Click="ConfigureArtworkButton_Click">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon x:Name="SteamGridDbStatusIcon" Glyph="&#xE73E;" Foreground="#FF82C78A" Visibility="Collapsed" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
                             <MenuFlyoutItem Text="Fill Missing Game Covers" Click="FillMissingGameCoversButton_Click" />
-                            <MenuFlyoutSeparator />
-                            <MenuFlyoutItem Text="View Ignored" Click="ViewIgnoredButton_Click" />
                             <MenuFlyoutSeparator />
                             <MenuFlyoutItem Text="Reset App" Click="ResetAppMenuItem_Click" />
                         </MenuFlyout>
