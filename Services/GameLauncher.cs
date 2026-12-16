@@ -151,6 +151,11 @@ public static class GameLauncher
             return null;
         }
 
+        if (game.Platform.Equals("Xbox", StringComparison.OrdinalIgnoreCase))
+        {
+            return LaunchXboxGame(game);
+        }
+
         if (game.Platform.Equals("Ryujinx", StringComparison.OrdinalIgnoreCase))
         {
             return LaunchRyujinxGame(game);
@@ -208,6 +213,35 @@ public static class GameLauncher
         if (process is null)
         {
             throw new InvalidOperationException("Windows did not start the custom command.");
+        }
+
+        return process;
+    }
+
+    private static Process LaunchXboxGame(GameEntry game)
+    {
+        if (string.IsNullOrWhiteSpace(game.ApplicationUserModelId))
+        {
+            throw new InvalidOperationException("This Xbox entry is missing its registered app identity. Re-scan your installed games.");
+        }
+
+        string explorerPath = Path.Combine(Environment.SystemDirectory, "explorer.exe");
+
+        if (!File.Exists(explorerPath))
+        {
+            throw new FileNotFoundException("Windows Explorer could not be found.");
+        }
+
+        Process? process = Process.Start(new ProcessStartInfo
+        {
+            FileName = explorerPath,
+            Arguments = "\"shell:AppsFolder\\" + game.ApplicationUserModelId + "\"",
+            UseShellExecute = true
+        });
+
+        if (process is null)
+        {
+            throw new InvalidOperationException("Windows could not open the Xbox game.");
         }
 
         return process;
