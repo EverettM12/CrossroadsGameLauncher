@@ -7,6 +7,10 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
 
+    <Page.Resources>
+        <CollectionViewSource x:Name="PlatformGroupedGames" IsSourceGrouped="True" />
+    </Page.Resources>
+
     <Grid Background="{StaticResource AppBackgroundBrush}" Padding="24,12,24,24" RowSpacing="16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -67,18 +71,28 @@
                     VerticalAlignment="Center" />
 
                 <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" HorizontalAlignment="Right">
-                    <ComboBox
-                        x:Name="SortModeComboBox"
+                    <Button
+                        x:Name="SortModeButton"
                         Width="158"
-                        PlaceholderText="Sort games"
-                        SelectionChanged="SortModeComboBox_SelectionChanged"
+                        Height="38"
+                        Content="Latest Additions"
+                        Padding="10,6"
                         Background="{StaticResource SurfaceBrush}"
-                        Foreground="{StaticResource PrimaryTextBrush}">
-                        <ComboBoxItem Content="Latest Additions" />
-                        <ComboBoxItem Content="A-Z" />
-                        <ComboBoxItem Content="Most Played" />
-                        <ComboBoxItem Content="Custom" />
-                    </ComboBox>
+                        Foreground="{StaticResource PrimaryTextBrush}"
+                        BorderBrush="{StaticResource BorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="7"
+                        HorizontalContentAlignment="Center">
+                        <Button.Flyout>
+                            <MenuFlyout Placement="Bottom">
+                                <MenuFlyoutItem Text="Latest Additions" Tag="LatestAdditions" Click="SortModeMenuItem_Click" />
+                                <MenuFlyoutItem Text="A-Z" Tag="Alphabetical" Click="SortModeMenuItem_Click" />
+                                <MenuFlyoutItem Text="Most Played" Tag="MostPlayed" Click="SortModeMenuItem_Click" />
+                                <MenuFlyoutItem Text="Custom" Tag="Custom" Click="SortModeMenuItem_Click" />
+                                <MenuFlyoutItem Text="By Platform" Tag="Platform" Click="SortModeMenuItem_Click" />
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
                     <Button
                         x:Name="HomeTabButton"
                         Click="HomeTabButton_Click"
@@ -288,6 +302,22 @@
                         </Border>
                     </DataTemplate>
                 </GridView.ItemTemplate>
+                <GridView.GroupStyle>
+                    <GroupStyle HidesIfEmpty="True">
+                        <GroupStyle.HeaderTemplate>
+                            <DataTemplate>
+                                <StackPanel Spacing="5" Margin="0,12,0,10">
+                                    <TextBlock
+                                        Text="{Binding Name}"
+                                        FontSize="13"
+                                        FontWeight="SemiBold"
+                                        Foreground="{StaticResource SecondaryTextBrush}" />
+                                    <Border Height="1" Background="{StaticResource BorderBrush}" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </GroupStyle.HeaderTemplate>
+                    </GroupStyle>
+                </GridView.GroupStyle>
             </GridView>
 
             <StackPanel
