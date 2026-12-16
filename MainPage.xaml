@@ -66,12 +66,14 @@
                                 </MenuFlyoutItem.Icon>
                             </MenuFlyoutItem>
                             <MenuFlyoutSeparator />
-                            <MenuFlyoutItem Text="App Settings" Click="AppSettingsButton_Click" />
+                            <MenuFlyoutItem Text="LuaTools Settings" Click="LuaToolsSettingsButton_Click" />
                             <MenuFlyoutItem Text="SteamGridDB Artwork Settings" Click="ConfigureArtworkButton_Click" />
                             <MenuFlyoutSeparator />
                             <MenuFlyoutItem Text="Fill Missing Game Covers" Click="FillMissingGameCoversButton_Click" />
                             <MenuFlyoutSeparator />
                             <MenuFlyoutItem Text="View Ignored" Click="ViewIgnoredButton_Click" />
+                            <MenuFlyoutSeparator />
+                            <MenuFlyoutItem Text="Reset App" Click="ResetAppMenuItem_Click" />
                         </MenuFlyout>
                     </Button.Flyout>
                 </Button>
