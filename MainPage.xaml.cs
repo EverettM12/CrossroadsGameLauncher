@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.IO;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
@@ -61,6 +62,7 @@ public sealed partial class MainPage : Page
             _preferences.IgnoredGamePaths ??= [];
             _preferences.IgnoredGames ??= [];
             _preferences.CustomGameOrder ??= [];
+            UpdateRyujinxExecutableIndicator();
 
             if (_preferences.GameSortMode is not ("LatestAdditions" or "Alphabetical" or "MostPlayed" or "Custom" or "Platform"))
             {
@@ -398,6 +400,7 @@ public sealed partial class MainPage : Page
 
             await SavePreferencesAsync();
             await SaveLibraryAsync();
+            UpdateRyujinxExecutableIndicator();
             StatusText.Text = "Ryujinx path saved.";
         }
         catch (Exception exception)
@@ -923,14 +926,56 @@ public sealed partial class MainPage : Page
 
             SortModeButton.Content = GetSortModeLabel(_preferences.GameSortMode);
             RefreshVisibleGames();
-            StatusText.Text = "Crossroads has been reset.";
-            await ShowMessageAsync(
-                "Reset complete",
-                "Crossroads has been reset. Your selected saved items were kept. The welcome message will appear the next time you open Crossroads.");
+            StatusText.Text = "Restarting Crossroads...";
+            RestartApplication();
         }
         catch (Exception exception)
         {
             await ShowMessageAsync("Reset could not be completed", exception.Message);
+        }
+    }
+
+    private static void RestartApplication()
+    {
+        string? executablePath = Environment.ProcessPath;
+
+        if (string.IsNullOrWhiteSpace(executablePath) || !File.Exists(executablePath))
+        {
+            throw new InvalidOperationException("The Crossroads executable path could not be found, so the app could not restart automatically.");
+        }
+
+        Process? restartedProcess = Process.Start(new ProcessStartInfo
+        {
+            FileName = executablePath,
+            UseShellExecute = true
+        });
+
+        if (restartedProcess is null)
+        {
+            throw new InvalidOperationException("Windows did not start the new Crossroads process.");
+        }
+
+        Application.Current.Exit();
+    }
+
+    private void UpdateRyujinxExecutableIndicator()
+    {
+        string configuredPath = _preferences.RyujinxExecutablePath;
+
+        if (!string.IsNullOrWhiteSpace(configuredPath) && File.Exists(configuredPath))
+        {
+            RyujinxExecutableMenuItem.Text = "Ryujinx Executable — Set";
+            RyujinxExecutableStatusIcon.Visibility = Visibility.Visible;
+        }
+        else if (!string.IsNullOrWhiteSpace(configuredPath))
+        {
+            RyujinxExecutableMenuItem.Text = "Ryujinx Executable — File Missing";
+            RyujinxExecutableStatusIcon.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            RyujinxExecutableMenuItem.Text = "Set Ryujinx Executable — Not Set";
+            RyujinxExecutableStatusIcon.Visibility = Visibility.Collapsed;
         }
     }
 
