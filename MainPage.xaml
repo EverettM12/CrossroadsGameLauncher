@@ -52,6 +52,8 @@
                             <MenuFlyoutItem Text="SteamGridDB Artwork Settings" Click="ConfigureArtworkButton_Click" />
                             <MenuFlyoutSeparator />
                             <MenuFlyoutItem Text="Fill Missing Game Covers" Click="FillMissingGameCoversButton_Click" />
+                            <MenuFlyoutSeparator />
+                            <MenuFlyoutItem Text="View Ignored" Click="ViewIgnoredButton_Click" />
                         </MenuFlyout>
                     </Button.Flyout>
                 </Button>
@@ -64,7 +66,19 @@
                     Foreground="{StaticResource PrimaryTextBrush}"
                     VerticalAlignment="Center" />
 
-                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" HorizontalAlignment="Right">
+                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" HorizontalAlignment="Right">
+                    <ComboBox
+                        x:Name="SortModeComboBox"
+                        Width="158"
+                        PlaceholderText="Sort games"
+                        SelectionChanged="SortModeComboBox_SelectionChanged"
+                        Background="{StaticResource SurfaceBrush}"
+                        Foreground="{StaticResource PrimaryTextBrush}">
+                        <ComboBoxItem Content="Latest Additions" />
+                        <ComboBoxItem Content="A-Z" />
+                        <ComboBoxItem Content="Most Played" />
+                        <ComboBoxItem Content="Custom" />
+                    </ComboBox>
                     <Button
                         x:Name="HomeTabButton"
                         Click="HomeTabButton_Click"
@@ -106,7 +120,6 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
                     <TextBlock
@@ -137,21 +150,7 @@
                         BorderBrush="{StaticResource BorderBrush}"
                         CornerRadius="7" />
 
-                    <ComboBox
-                        x:Name="SortModeComboBox"
-                        Grid.Column="3"
-                        Width="158"
-                        PlaceholderText="Sort games"
-                        SelectionChanged="SortModeComboBox_SelectionChanged"
-                        Background="{StaticResource SurfaceBrush}"
-                        Foreground="{StaticResource PrimaryTextBrush}">
-                        <ComboBoxItem Content="Latest Additions" />
-                        <ComboBoxItem Content="A-Z" />
-                        <ComboBoxItem Content="Most Played" />
-                        <ComboBoxItem Content="Custom" />
-                    </ComboBox>
-
-                    <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
+                    <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
                         <ProgressRing x:Name="ScanProgress" Width="17" Height="17" IsActive="False" />
                         <TextBlock
                             x:Name="StatusText"
@@ -206,6 +205,36 @@
                         <Setter Property="BorderThickness" Value="0" />
                         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                         <Setter Property="VerticalContentAlignment" Value="Stretch" />
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="GridViewItem">
+                                    <ListViewItemPresenter
+                                        CheckBrush="{ThemeResource SystemControlForegroundBaseMediumHighBrush}"
+                                        ContentMargin="{TemplateBinding Padding}"
+                                        CheckMode="Overlay"
+                                        ContentTransitions="{TemplateBinding ContentTransitions}"
+                                        CheckBoxBrush="{ThemeResource SystemControlBackgroundChromeMediumBrush}"
+                                        DragForeground="{ThemeResource ListViewItemDragForegroundThemeBrush}"
+                                        DragOpacity="{ThemeResource ListViewItemDragThemeOpacity}"
+                                        DragBackground="{ThemeResource ListViewItemDragBackgroundThemeBrush}"
+                                        DisabledOpacity="{ThemeResource ListViewItemDisabledThemeOpacity}"
+                                        FocusBorderBrush="{ThemeResource SystemControlForegroundAltHighBrush}"
+                                        FocusSecondaryBorderBrush="{ThemeResource SystemControlForegroundBaseHighBrush}"
+                                        HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                        PointerOverForeground="{StaticResource PrimaryTextBrush}"
+                                        PressedBackground="{StaticResource TilePressedBrush}"
+                                        PlaceholderBackground="{ThemeResource ListViewItemPlaceholderBackgroundThemeBrush}"
+                                        PointerOverBackground="{StaticResource TileHoverBrush}"
+                                        ReorderHintOffset="{ThemeResource GridViewItemReorderHintThemeOffset}"
+                                        SelectedPressedBackground="{StaticResource TilePressedBrush}"
+                                        SelectionCheckMarkVisualEnabled="False"
+                                        SelectedForeground="{StaticResource PrimaryTextBrush}"
+                                        SelectedPointerOverBackground="{StaticResource TileHoverBrush}"
+                                        SelectedBackground="{StaticResource SurfaceBrush}"
+                                        VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
                     </Style>
                 </GridView.ItemContainerStyle>
                 <GridView.ItemTemplate>
