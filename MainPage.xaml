@@ -79,10 +79,7 @@
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="2" />
                             </Grid.RowDefinitions>
-                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" HorizontalAlignment="Center">
-                                <SymbolIcon Symbol="AllApps" VerticalAlignment="Center" />
-                                <TextBlock Text="Home" VerticalAlignment="Center" />
-                            </StackPanel>
+                            <TextBlock Text="Home" VerticalAlignment="Center" HorizontalAlignment="Center" />
                             <Border
                                 x:Name="HomeTabIndicator"
                                 Grid.Row="1"
@@ -185,7 +182,9 @@
                 x:Name="GamesGrid"
                 ItemsSource="{x:Bind VisibleGames}"
                 SelectionMode="None"
-                IsItemClickEnabled="False"
+                IsItemClickEnabled="True"
+                ItemClick="GamesGrid_ItemClick"
+                AllowDrop="True"
                 IsTabStop="False"
                 DragItemsCompleted="GamesGrid_DragItemsCompleted"
                 Background="Transparent"
@@ -211,19 +210,14 @@
                 </GridView.ItemContainerStyle>
                 <GridView.ItemTemplate>
                     <DataTemplate>
-                        <Button
-                            Click="GameTile_Click"
+                        <Border
                             RightTapped="GameTile_RightTapped"
                             Width="200"
                             Height="348"
-                            Padding="0"
                             Background="{StaticResource SurfaceBrush}"
-                            Foreground="{StaticResource PrimaryTextBrush}"
                             BorderBrush="{StaticResource BorderBrush}"
                             BorderThickness="1"
-                            CornerRadius="9"
-                            HorizontalContentAlignment="Stretch"
-                            VerticalContentAlignment="Stretch">
+                            CornerRadius="9">
                             <StackPanel Spacing="0">
                                 <Border Height="300" Background="#FF303236" CornerRadius="8,8,0,0">
                                     <Grid>
@@ -260,7 +254,7 @@
                                     </StackPanel>
                                 </Grid>
                             </StackPanel>
-                        </Button>
+                        </Border>
                     </DataTemplate>
                 </GridView.ItemTemplate>
             </GridView>
