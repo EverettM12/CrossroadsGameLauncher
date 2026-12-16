@@ -13,6 +13,7 @@
             <SolidColorBrush x:Key="AppBackgroundBrush" Color="#FF2B2B2E" />
             <SolidColorBrush x:Key="SurfaceBrush" Color="#FF3A3D41" />
             <SolidColorBrush x:Key="TileHoverBrush" Color="#FF45484D" />
+            <SolidColorBrush x:Key="TileHoverBorderBrush" Color="#FF777A80" />
             <SolidColorBrush x:Key="TilePressedBrush" Color="#FF35383C" />
             <SolidColorBrush x:Key="MutedBrush" Color="#FF6F7278" />
             <SolidColorBrush x:Key="AccentBrush" Color="#FFD8D3C8" />
