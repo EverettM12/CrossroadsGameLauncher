@@ -74,6 +74,12 @@ public sealed partial class MainPage : Page
 
             foreach (GameEntry game in savedGames)
             {
+                if (game.AddedAtUtc is null)
+                {
+                    game.AddedAtUtc = DateTime.UtcNow;
+                    titleChanged = true;
+                }
+
                 if (IsGameIgnored(game))
                 {
                     ignoredGameRemoved = true;
