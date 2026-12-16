@@ -48,6 +48,7 @@ public sealed partial class MainPage : Page
             _preferences = await AppPreferencesStore.LoadAsync();
             _preferences.ScanFolders ??= [];
             _preferences.IgnoredGamePaths ??= [];
+            _preferences.IgnoredGames ??= [];
             _preferences.CustomGameOrder ??= [];
 
             if (_preferences.GameSortMode is not ("LatestAdditions" or "Alphabetical" or "MostPlayed" or "Custom"))
@@ -180,7 +181,7 @@ public sealed partial class MainPage : Page
 
         if (IsGameIgnored(game))
         {
-            await ShowMessageAsync("Game is ignored", "Remove this file path from App Settings → Ignored game files before adding it.");
+            await ShowMessageAsync("Game is ignored", "Open the library menu → View Ignored to restore this game before adding it.");
             return;
         }
 
@@ -1053,11 +1054,18 @@ public sealed partial class MainPage : Page
             Tag = game
         };
 
+        MenuFlyoutItem ignoreItem = new()
+        {
+            Text = "Ignore Game",
+            Tag = game
+        };
+
         chooseArtworkItem.Click += ChooseSteamGridDbArtworkMenuItem_Click;
         fillCoverItem.Click += FillGameCoverMenuItem_Click;
         customImageItem.Click += CustomImageMenuItem_Click;
         editItem.Click += EditGameMenuItem_Click;
         removeItem.Click += RemoveGameMenuItem_Click;
+        ignoreItem.Click += IgnoreGameMenuItem_Click;
 
         flyout.Items.Add(chooseArtworkItem);
         flyout.Items.Add(fillCoverItem);
@@ -1065,9 +1073,205 @@ public sealed partial class MainPage : Page
         flyout.Items.Add(new MenuFlyoutSeparator());
         flyout.Items.Add(editItem);
         flyout.Items.Add(removeItem);
+        flyout.Items.Add(new MenuFlyoutSeparator());
+        flyout.Items.Add(ignoreItem);
 
         flyout.ShowAt(element, e.GetPosition(element));
         e.Handled = true;
+    }
+
+    private async void IgnoreGameMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuFlyoutItem menuItem || menuItem.Tag is not GameEntry game)
+        {
+            return;
+        }
+
+        bool alreadyIgnored = _preferences.IgnoredGames.Any(ignored =>
+            string.Equals(ignored.Id, game.Id, StringComparison.Ordinal)
+            || IsDuplicate(ignored, game));
+
+        if (!alreadyIgnored)
+        {
+            _preferences.IgnoredGames.Add(game);
+        }
+
+        Games.Remove(game);
+        RefreshVisibleGames();
+        await SavePreferencesAsync();
+        await SaveLibraryAsync();
+        StatusText.Text = game.Title + " was added to ignored games.";
+    }
+
+    private async void ViewIgnoredButton_Click(object sender, RoutedEventArgs e)
+    {
+        StackPanel content = new()
+        {
+            Width = 520,
+            Spacing = 14
+        };
+
+        StackPanel ignoredGameRows = new() { Spacing = 8 };
+        StackPanel ignoredPathRows = new() { Spacing = 8 };
+
+        TextBlock ignoredGamesHeading = new()
+        {
+            FontSize = 15,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["PrimaryTextBrush"]
+        };
+
+        TextBlock ignoredPathsHeading = new()
+        {
+            FontSize = 15,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["PrimaryTextBrush"]
+        };
+
+        void RefreshIgnoredRows()
+        {
+            ignoredGamesHeading.Text = "Ignored games (" + _preferences.IgnoredGames.Count + ")";
+            ignoredPathsHeading.Text = "Ignored files (" + _preferences.IgnoredGamePaths.Count + ")";
+            ignoredGameRows.Children.Clear();
+            ignoredPathRows.Children.Clear();
+
+            if (_preferences.IgnoredGames.Count == 0)
+            {
+                ignoredGameRows.Children.Add(new TextBlock
+                {
+                    Text = "No ignored games.",
+                    Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["MutedBrush"]
+                });
+            }
+            else
+            {
+                foreach (GameEntry ignoredGame in _preferences.IgnoredGames.ToList())
+                {
+                    Grid row = new() { ColumnSpacing = 10 };
+                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+                    string gameDetails = !string.IsNullOrWhiteSpace(ignoredGame.ExecutablePath)
+                        ? ignoredGame.ExecutablePath
+                        : ignoredGame.Platform
+                          + (string.IsNullOrWhiteSpace(ignoredGame.AppId) ? "" : " · " + ignoredGame.AppId);
+
+                    TextBlock gameText = new()
+                    {
+                        Text = ignoredGame.Title + Environment.NewLine + gameDetails,
+                        TextWrapping = TextWrapping.Wrap,
+                        MaxWidth = 390,
+                        FontSize = 12,
+                        Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["PrimaryTextBrush"],
+                        VerticalAlignment = VerticalAlignment.Center
+                    };
+
+                    Button restoreButton = new()
+                    {
+                        Content = "Restore",
+                        Padding = new Thickness(10, 5, 10, 5),
+                        VerticalAlignment = VerticalAlignment.Center
+                    };
+
+                    restoreButton.Click += async (_, _) =>
+                    {
+                        _preferences.IgnoredGames.Remove(ignoredGame);
+
+                        if (!Games.Any(existing => IsDuplicate(existing, ignoredGame)))
+                        {
+                            Games.Add(ignoredGame);
+                        }
+
+                        await SavePreferencesAsync();
+                        RefreshVisibleGames();
+                        await SaveLibraryAsync();
+                        RefreshIgnoredRows();
+                        StatusText.Text = ignoredGame.Title + " was restored.";
+                    };
+
+                    row.Children.Add(gameText);
+                    Grid.SetColumn(restoreButton, 1);
+                    row.Children.Add(restoreButton);
+                    ignoredGameRows.Children.Add(row);
+                }
+            }
+
+            if (_preferences.IgnoredGamePaths.Count == 0)
+            {
+                ignoredPathRows.Children.Add(new TextBlock
+                {
+                    Text = "No ignored files.",
+                    Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["MutedBrush"]
+                });
+            }
+            else
+            {
+                foreach (string ignoredPath in _preferences.IgnoredGamePaths.ToList())
+                {
+                    Grid row = new() { ColumnSpacing = 10 };
+                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+                    TextBlock pathText = new()
+                    {
+                        Text = ignoredPath,
+                        TextWrapping = TextWrapping.Wrap,
+                        MaxWidth = 390,
+                        FontSize = 12,
+                        Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["PrimaryTextBrush"],
+                        VerticalAlignment = VerticalAlignment.Center
+                    };
+
+                    Button stopIgnoringButton = new()
+                    {
+                        Content = "Stop ignoring",
+                        Padding = new Thickness(10, 5, 10, 5),
+                        VerticalAlignment = VerticalAlignment.Center
+                    };
+
+                    stopIgnoringButton.Click += async (_, _) =>
+                    {
+                        _preferences.IgnoredGamePaths.RemoveAll(path => SamePath(path, ignoredPath));
+                        await SavePreferencesAsync();
+                        RefreshIgnoredRows();
+                        StatusText.Text = "File ignore removed. Use Refresh to rediscover matching games.";
+                    };
+
+                    row.Children.Add(pathText);
+                    Grid.SetColumn(stopIgnoringButton, 1);
+                    row.Children.Add(stopIgnoringButton);
+                    ignoredPathRows.Children.Add(row);
+                }
+            }
+        }
+
+        content.Children.Add(ignoredGamesHeading);
+        content.Children.Add(ignoredGameRows);
+        content.Children.Add(new Border
+        {
+            Height = 1,
+            Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["BorderBrush"],
+            Margin = new Thickness(0, 2, 0, 2)
+        });
+        content.Children.Add(ignoredPathsHeading);
+        content.Children.Add(ignoredPathRows);
+        RefreshIgnoredRows();
+
+        ContentDialog dialog = new()
+        {
+            Title = "Ignored Items",
+            Content = new ScrollViewer
+            {
+                Content = content,
+                MaxHeight = 540,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+            },
+            CloseButtonText = "Close",
+            DefaultButton = ContentDialogButton.Close,
+            XamlRoot = XamlRoot
+        };
+
+        await dialog.ShowAsync();
     }
 
     private async void ChooseSteamGridDbArtworkMenuItem_Click(object sender, RoutedEventArgs e)
@@ -2060,6 +2264,13 @@ public sealed partial class MainPage : Page
 
     private bool IsGameIgnored(GameEntry game)
     {
+        if (_preferences.IgnoredGames.Any(ignoredGame =>
+                string.Equals(ignoredGame.Id, game.Id, StringComparison.Ordinal)
+                || IsDuplicate(ignoredGame, game)))
+        {
+            return true;
+        }
+
         bool isPlatformManaged = game.Platform.Equals("Steam", StringComparison.OrdinalIgnoreCase)
                                  || game.Platform.Equals("Epic", StringComparison.OrdinalIgnoreCase);
 
