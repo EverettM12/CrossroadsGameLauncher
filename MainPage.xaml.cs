@@ -70,6 +70,7 @@ public sealed partial class MainPage : Page
             }
 
             SortModeButton.Content = GetSortModeLabel(_preferences.GameSortMode);
+            UpdateSteamGridDbApiKeyIndicator();
 
             if (string.IsNullOrWhiteSpace(_preferences.LuaToolsDirectory))
             {
@@ -799,6 +800,18 @@ public sealed partial class MainPage : Page
                || game.Platform.Equals("Command", StringComparison.OrdinalIgnoreCase);
     }
 
+    private void UpdateSteamGridDbApiKeyIndicator()
+    {
+        bool hasApiKey = ArtworkService.HasApiKey();
+
+        SteamGridDbSettingsMenuItem.Text = hasApiKey
+            ? "SteamGridDB Artwork Settings — Set"
+            : "SteamGridDB Artwork Settings — Not Set";
+        SteamGridDbStatusIcon.Visibility = hasApiKey
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
+
     private async Task ShowWelcomeDialogAsync()
     {
         StackPanel content = new()
@@ -1004,6 +1017,7 @@ public sealed partial class MainPage : Page
         }
 
         ArtworkService.SaveApiKey(apiKeyBox.Password);
+        UpdateSteamGridDbApiKeyIndicator();
 
         StatusText.Text = string.IsNullOrWhiteSpace(apiKeyBox.Password)
             ? "SteamGridDB key cleared."
