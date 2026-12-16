@@ -222,14 +222,14 @@
                                         FocusSecondaryBorderBrush="{ThemeResource SystemControlForegroundBaseHighBrush}"
                                         HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
                                         PointerOverForeground="{StaticResource PrimaryTextBrush}"
-                                        PressedBackground="{StaticResource TilePressedBrush}"
+                                        PressedBackground="Transparent"
                                         PlaceholderBackground="{ThemeResource ListViewItemPlaceholderBackgroundThemeBrush}"
-                                        PointerOverBackground="{StaticResource TileHoverBrush}"
+                                        PointerOverBackground="Transparent"
                                         ReorderHintOffset="{ThemeResource GridViewItemReorderHintThemeOffset}"
-                                        SelectedPressedBackground="{StaticResource TilePressedBrush}"
+                                        SelectedPressedBackground="Transparent"
                                         SelectionCheckMarkVisualEnabled="False"
                                         SelectedForeground="{StaticResource PrimaryTextBrush}"
-                                        SelectedPointerOverBackground="{StaticResource TileHoverBrush}"
+                                        SelectedPointerOverBackground="Transparent"
                                         SelectedBackground="{StaticResource SurfaceBrush}"
                                         VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
                                 </ControlTemplate>
@@ -241,6 +241,8 @@
                     <DataTemplate>
                         <Border
                             RightTapped="GameTile_RightTapped"
+                            PointerEntered="GameTile_PointerEntered"
+                            PointerExited="GameTile_PointerExited"
                             Width="200"
                             Height="348"
                             Background="{StaticResource SurfaceBrush}"
