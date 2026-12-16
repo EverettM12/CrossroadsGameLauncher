@@ -109,6 +109,7 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
                     <TextBlock
@@ -139,7 +140,21 @@
                         BorderBrush="{StaticResource BorderBrush}"
                         CornerRadius="7" />
 
-                    <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
+                    <ComboBox
+                        x:Name="SortModeComboBox"
+                        Grid.Column="3"
+                        Width="158"
+                        PlaceholderText="Sort games"
+                        SelectionChanged="SortModeComboBox_SelectionChanged"
+                        Background="{StaticResource SurfaceBrush}"
+                        Foreground="{StaticResource PrimaryTextBrush}">
+                        <ComboBoxItem Content="Latest Additions" />
+                        <ComboBoxItem Content="A-Z" />
+                        <ComboBoxItem Content="Most Played" />
+                        <ComboBoxItem Content="Custom" />
+                    </ComboBox>
+
+                    <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
                         <ProgressRing x:Name="ScanProgress" Width="17" Height="17" IsActive="False" />
                         <TextBlock
                             x:Name="StatusText"
@@ -172,6 +187,7 @@
                 SelectionMode="None"
                 IsItemClickEnabled="False"
                 IsTabStop="False"
+                DragItemsCompleted="GamesGrid_DragItemsCompleted"
                 Background="Transparent"
                 Padding="0"
                 ScrollViewer.HorizontalScrollMode="Disabled"
