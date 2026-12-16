@@ -6,12 +6,100 @@ namespace CrossroadsGameLauncher.Services;
 
 public static class GameLauncher
 {
-    public static async Task LaunchAsync(GameEntry game)
+    private static readonly object LaunchStateLock = new();
+    private static readonly HashSet<string> LaunchesInProgress = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, Process> RunningProcesses = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, DateTime> LastLaunchAttemptsUtc = new(StringComparer.Ordinal);
+    private static readonly TimeSpan RepeatLaunchGuard = TimeSpan.FromSeconds(3);
+
+    public static async Task<bool> LaunchAsync(GameEntry game)
+    {
+        string gameKey = string.IsNullOrWhiteSpace(game.Id) ? game.Title : game.Id;
+
+        if (!TryBeginLaunch(gameKey))
+        {
+            return false;
+        }
+
+        Process? launchedProcess = null;
+        bool launchSucceeded = false;
+
+        try
+        {
+            launchedProcess = await LaunchCoreAsync(game);
+            launchSucceeded = true;
+            return true;
+        }
+        finally
+        {
+            lock (LaunchStateLock)
+            {
+                if (launchedProcess is not null)
+                {
+                    RunningProcesses[gameKey] = launchedProcess;
+                }
+
+                LaunchesInProgress.Remove(gameKey);
+
+                if (!launchSucceeded)
+                {
+                    LastLaunchAttemptsUtc.Remove(gameKey);
+                }
+            }
+        }
+    }
+
+    private static bool TryBeginLaunch(string gameKey)
+    {
+        lock (LaunchStateLock)
+        {
+            if (LaunchesInProgress.Contains(gameKey))
+            {
+                return false;
+            }
+
+            if (RunningProcesses.TryGetValue(gameKey, out Process? runningProcess))
+            {
+                bool hasExited;
+
+                try
+                {
+                    hasExited = runningProcess.HasExited;
+                }
+                catch
+                {
+                    // Treat an unreadable process state as active to avoid launching a duplicate.
+                    return false;
+                }
+
+                if (!hasExited)
+                {
+                    return false;
+                }
+
+                runningProcess.Dispose();
+                RunningProcesses.Remove(gameKey);
+            }
+
+            DateTime now = DateTime.UtcNow;
+
+            if (LastLaunchAttemptsUtc.TryGetValue(gameKey, out DateTime lastAttempt)
+                && now - lastAttempt < RepeatLaunchGuard)
+            {
+                return false;
+            }
+
+            LastLaunchAttemptsUtc[gameKey] = now;
+            LaunchesInProgress.Add(gameKey);
+            return true;
+        }
+    }
+
+    private static async Task<Process?> LaunchCoreAsync(GameEntry game)
     {
         if (game.UseCommandShell)
         {
-            LaunchCommandGame(game);
-            return;
+            return LaunchCommandGame(game);
         }
 
         if (game.Platform.Equals("Steam", StringComparison.OrdinalIgnoreCase)
@@ -29,7 +117,7 @@ public static class GameLauncher
                 throw new InvalidOperationException("Windows could not open the Steam link. Check that Steam is installed.");
             }
 
-            return;
+            return null;
         }
 
         if (game.Platform.Equals("Epic", StringComparison.OrdinalIgnoreCase))
@@ -60,13 +148,12 @@ public static class GameLauncher
                 throw new InvalidOperationException("Windows could not open the Epic Games link. Check that Epic Games Launcher is installed.");
             }
 
-            return;
+            return null;
         }
 
         if (game.Platform.Equals("Ryujinx", StringComparison.OrdinalIgnoreCase))
         {
-            LaunchRyujinxGame(game);
-            return;
+            return LaunchRyujinxGame(game);
         }
 
         if (string.IsNullOrWhiteSpace(game.ExecutablePath) || !File.Exists(game.ExecutablePath))
@@ -89,9 +176,11 @@ public static class GameLauncher
         {
             throw new InvalidOperationException("Windows did not start the selected executable.");
         }
+
+        return process;
     }
 
-    private static void LaunchCommandGame(GameEntry game)
+    private static Process LaunchCommandGame(GameEntry game)
     {
         if (string.IsNullOrWhiteSpace(game.LaunchArguments))
         {
@@ -120,9 +209,11 @@ public static class GameLauncher
         {
             throw new InvalidOperationException("Windows did not start the custom command.");
         }
+
+        return process;
     }
 
-    private static void LaunchRyujinxGame(GameEntry game)
+    private static Process LaunchRyujinxGame(GameEntry game)
     {
         if (string.IsNullOrWhiteSpace(game.ExecutablePath)
             || !string.Equals(Path.GetExtension(game.ExecutablePath), ".xci", StringComparison.OrdinalIgnoreCase)
@@ -162,5 +253,7 @@ public static class GameLauncher
         {
             throw new InvalidOperationException("Windows did not start Ryujinx.");
         }
+
+        return process;
     }
 }
