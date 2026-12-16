@@ -51,18 +51,12 @@ public sealed partial class MainPage : Page
             _preferences.IgnoredGames ??= [];
             _preferences.CustomGameOrder ??= [];
 
-            if (_preferences.GameSortMode is not ("LatestAdditions" or "Alphabetical" or "MostPlayed" or "Custom"))
+            if (_preferences.GameSortMode is not ("LatestAdditions" or "Alphabetical" or "MostPlayed" or "Custom" or "Platform"))
             {
                 _preferences.GameSortMode = "LatestAdditions";
             }
 
-            SortModeComboBox.SelectedIndex = _preferences.GameSortMode switch
-            {
-                "Alphabetical" => 1,
-                "MostPlayed" => 2,
-                "Custom" => 3,
-                _ => 0
-            };
+            SortModeButton.Content = GetSortModeLabel(_preferences.GameSortMode);
 
             if (string.IsNullOrWhiteSpace(_preferences.LuaToolsDirectory))
             {
@@ -127,23 +121,34 @@ public sealed partial class MainPage : Page
         RefreshVisibleGames();
     }
 
-    private void SortModeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private async void SortModeMenuItem_Click(object sender, RoutedEventArgs e)
     {
-        if (SortModeComboBox.SelectedIndex < 0)
+        if (sender is not MenuFlyoutItem menuItem || menuItem.Tag is not string sortMode)
         {
             return;
         }
 
-        _preferences.GameSortMode = SortModeComboBox.SelectedIndex switch
+        if (sortMode is not ("LatestAdditions" or "Alphabetical" or "MostPlayed" or "Custom" or "Platform"))
         {
-            1 => "Alphabetical",
-            2 => "MostPlayed",
-            3 => "Custom",
-            _ => "LatestAdditions"
-        };
+            return;
+        }
 
+        _preferences.GameSortMode = sortMode;
+        SortModeButton.Content = GetSortModeLabel(sortMode);
         RefreshVisibleGames();
-        _ = SavePreferencesAsync();
+        await SavePreferencesAsync();
+    }
+
+    private static string GetSortModeLabel(string sortMode)
+    {
+        return sortMode switch
+        {
+            "Alphabetical" => "A-Z",
+            "MostPlayed" => "Most Played",
+            "Custom" => "Custom",
+            "Platform" => "By Platform",
+            _ => "Latest Additions"
+        };
     }
 
     private async void GamesGrid_DragItemsCompleted(ListViewBase sender, DragItemsCompletedEventArgs e)
@@ -773,10 +778,40 @@ public sealed partial class MainPage : Page
 
     private async Task ConfirmResetAppAsync()
     {
+        StackPanel confirmationContent = new()
+        {
+            Width = 500,
+            Spacing = 12
+        };
+
+        confirmationContent.Children.Add(new TextBlock
+        {
+            Text = "Resetting removes your library settings and artwork connection. Installed games and files are not deleted. Choose what you want to keep:",
+            TextWrapping = TextWrapping.Wrap,
+            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SecondaryTextBrush"]
+        });
+
+        CheckBox keepIgnoredItemsCheckBox = new()
+        {
+            Content = "Keep ignored games and ignored file paths",
+            IsChecked = true,
+            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["PrimaryTextBrush"]
+        };
+
+        CheckBox keepCustomGamesCheckBox = new()
+        {
+            Content = "Keep custom games and their saved tile order",
+            IsChecked = true,
+            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["PrimaryTextBrush"]
+        };
+
+        confirmationContent.Children.Add(keepIgnoredItemsCheckBox);
+        confirmationContent.Children.Add(keepCustomGamesCheckBox);
+
         ContentDialog confirmation = new()
         {
             Title = "Reset Crossroads?",
-            Content = "This removes your library entries and settings. Your installed games and files will remain.",
+            Content = confirmationContent,
             PrimaryButtonText = "Reset App",
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Close,
@@ -792,9 +827,45 @@ public sealed partial class MainPage : Page
 
         try
         {
+            bool keepIgnoredItems = keepIgnoredItemsCheckBox.IsChecked == true;
+            bool keepCustomGames = keepCustomGamesCheckBox.IsChecked == true;
+
+            List<GameEntry> gamesToKeep = keepCustomGames
+                ? Games.Where(game =>
+                        _preferences.CustomGameOrder.Contains(game.Id, StringComparer.Ordinal)
+                        || IsUserAddedGame(game))
+                    .ToList()
+                : [];
+
+            HashSet<string> keptGameIds = gamesToKeep
+                .Select(game => game.Id)
+                .ToHashSet(StringComparer.Ordinal);
+
+            List<string> customOrderToKeep = keepCustomGames
+                ? _preferences.CustomGameOrder.Where(keptGameIds.Contains).ToList()
+                : [];
+
+            List<GameEntry> ignoredGamesToKeep = keepIgnoredItems
+                ? _preferences.IgnoredGames.ToList()
+                : [];
+
+            List<string> ignoredPathsToKeep = keepIgnoredItems
+                ? _preferences.IgnoredGamePaths.ToList()
+                : [];
+
             Games.Clear();
-            VisibleGames.Clear();
-            _preferences = new AppPreferences();
+            foreach (GameEntry game in gamesToKeep)
+            {
+                Games.Add(game);
+            }
+
+            _preferences = new AppPreferences
+            {
+                IgnoredGames = ignoredGamesToKeep,
+                IgnoredGamePaths = ignoredPathsToKeep,
+                CustomGameOrder = customOrderToKeep,
+                GameSortMode = customOrderToKeep.Count > 0 ? "Custom" : "LatestAdditions"
+            };
 
             await GameLibraryStore.SaveAsync(Games);
             await AppPreferencesStore.SaveAsync(_preferences);
@@ -808,19 +879,27 @@ public sealed partial class MainPage : Page
                 "Crossroads",
                 "Artwork");
 
-            if (Directory.Exists(artworkDirectory))
+            if (gamesToKeep.Count == 0 && ignoredGamesToKeep.Count == 0 && Directory.Exists(artworkDirectory))
             {
                 Directory.Delete(artworkDirectory, true);
             }
 
+            SortModeButton.Content = GetSortModeLabel(_preferences.GameSortMode);
             RefreshVisibleGames();
             StatusText.Text = "Crossroads has been reset.";
-            await ShowMessageAsync("Reset complete", "Crossroads has been returned to its default state.");
+            await ShowMessageAsync("Reset complete", "Crossroads has been reset. Your selected saved items were kept.");
         }
         catch (Exception exception)
         {
             await ShowMessageAsync("Reset could not be completed", exception.Message);
         }
+    }
+
+    private static bool IsUserAddedGame(GameEntry game)
+    {
+        return game.Platform.Equals("Manual", StringComparison.OrdinalIgnoreCase)
+               || game.Platform.Equals("Folder", StringComparison.OrdinalIgnoreCase)
+               || game.Platform.Equals("Command", StringComparison.OrdinalIgnoreCase);
     }
 
     private async void FillMissingGameCoversButton_Click(object sender, RoutedEventArgs e)
@@ -1127,9 +1206,12 @@ public sealed partial class MainPage : Page
 
     private async void ViewIgnoredButton_Click(object sender, RoutedEventArgs e)
     {
+        double dialogWidth = Math.Min(920, Math.Max(600, XamlRoot.Size.Width - 80));
+        double contentWidth = dialogWidth - 56;
+
         StackPanel content = new()
         {
-            Width = 520,
+            Width = contentWidth,
             Spacing = 14
         };
 
@@ -1182,7 +1264,7 @@ public sealed partial class MainPage : Page
                     {
                         Text = ignoredGame.Title + Environment.NewLine + gameDetails,
                         TextWrapping = TextWrapping.Wrap,
-                        MaxWidth = 390,
+                        MaxWidth = contentWidth - 150,
                         FontSize = 12,
                         Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["PrimaryTextBrush"],
                         VerticalAlignment = VerticalAlignment.Center
@@ -1238,7 +1320,7 @@ public sealed partial class MainPage : Page
                     {
                         Text = ignoredPath,
                         TextWrapping = TextWrapping.Wrap,
-                        MaxWidth = 390,
+                        MaxWidth = contentWidth - 150,
                         FontSize = 12,
                         Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["PrimaryTextBrush"],
                         VerticalAlignment = VerticalAlignment.Center
@@ -1282,10 +1364,13 @@ public sealed partial class MainPage : Page
         ContentDialog dialog = new()
         {
             Title = "Ignored Items",
+            Width = dialogWidth,
+            MaxWidth = dialogWidth,
             Content = new ScrollViewer
             {
                 Content = content,
                 MaxHeight = 540,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto
             },
             CloseButtonText = "Close",
@@ -2237,12 +2322,40 @@ public sealed partial class MainPage : Page
             case "MostPlayed":
                 // Play-count tracking is intentionally not implemented yet; retain library order.
                 break;
+            case "Platform":
+                matchingGames = matchingGames.OrderBy(game => GetPlatformGroupOrder(GetPlatformGroupName(game)))
+                    .ThenBy(game => game.Title, StringComparer.OrdinalIgnoreCase);
+                break;
         }
 
+        List<GameEntry> sortedGames = matchingGames.ToList();
+
         VisibleGames.Clear();
-        foreach (GameEntry game in matchingGames)
+        foreach (GameEntry game in sortedGames)
         {
             VisibleGames.Add(game);
+        }
+
+        bool showPlatformGroups = string.Equals(_preferences.GameSortMode, "Platform", StringComparison.Ordinal);
+        if (showPlatformGroups)
+        {
+            PlatformGroups.Clear();
+
+            foreach (IGrouping<string, GameEntry> group in sortedGames
+                         .GroupBy(GetPlatformGroupName)
+                         .OrderBy(group => GetPlatformGroupOrder(group.Key)))
+            {
+                PlatformGroups.Add(new GameGroup(
+                    group.Key,
+                    group.OrderBy(game => game.Title, StringComparer.OrdinalIgnoreCase)));
+            }
+
+            PlatformGroupedGames.Source = PlatformGroups;
+            GamesGrid.ItemsSource = PlatformGroupedGames.View;
+        }
+        else
+        {
+            GamesGrid.ItemsSource = VisibleGames;
         }
 
         bool allowCustomReordering = string.Equals(_preferences.GameSortMode, "Custom", StringComparison.Ordinal)
@@ -2251,6 +2364,38 @@ public sealed partial class MainPage : Page
         GamesGrid.CanReorderItems = allowCustomReordering;
         GamesGrid.AllowDrop = allowCustomReordering;
         UpdateLibraryDisplay();
+    }
+
+    private static string GetPlatformGroupName(GameEntry game)
+    {
+        if (game.Platform.Equals("Steam", StringComparison.OrdinalIgnoreCase)
+            || game.Platform.Equals("LuaTools", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Steam";
+        }
+
+        if (game.Platform.Equals("Epic", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Epic Games";
+        }
+
+        if (game.Platform.Equals("Ryujinx", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Ryujinx";
+        }
+
+        return "Other Games";
+    }
+
+    private static int GetPlatformGroupOrder(string groupName)
+    {
+        return groupName switch
+        {
+            "Steam" => 0,
+            "Epic Games" => 1,
+            "Ryujinx" => 2,
+            _ => 3
+        };
     }
 
     private static int GetCustomOrderIndex(GameEntry game, Dictionary<string, int> customOrder)
