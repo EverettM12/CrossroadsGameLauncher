@@ -1015,6 +1015,28 @@ public sealed partial class MainPage : Page
         }
     }
 
+    private void GameTile_PointerEntered(object sender, PointerRoutedEventArgs e)
+    {
+        if (sender is not Border tile)
+        {
+            return;
+        }
+
+        tile.Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TileHoverBrush"];
+        tile.BorderBrush = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TileHoverBorderBrush"];
+    }
+
+    private void GameTile_PointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        if (sender is not Border tile)
+        {
+            return;
+        }
+
+        tile.Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SurfaceBrush"];
+        tile.BorderBrush = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["BorderBrush"];
+    }
+
     private void GameTile_RightTapped(object sender, RightTappedRoutedEventArgs e)
     {
         if (sender is not FrameworkElement element || element.DataContext is not GameEntry game)
