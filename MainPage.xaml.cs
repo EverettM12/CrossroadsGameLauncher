@@ -1983,6 +1983,50 @@ public sealed partial class MainPage : Page
 
         content.Children.Add(titleBox);
         content.Children.Add(editionBox);
+
+        if (existing is not null)
+        {
+            TextBlock editionOptionsHeading = new()
+            {
+                Text = "Quick fill",
+                FontSize = 12,
+                Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SecondaryTextBrush"]
+            };
+
+            Grid editionOptionsGrid = new()
+            {
+                ColumnSpacing = 6
+            };
+
+            for (int index = 0; index < 4; index++)
+            {
+                editionOptionsGrid.ColumnDefinitions.Add(
+                    new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            }
+
+            string[] editionOptions = ["Remake", "Original", "Remaster", "Definitive Edition"];
+
+            for (int index = 0; index < editionOptions.Length; index++)
+            {
+                string editionOption = editionOptions[index];
+
+                Button editionOptionButton = new()
+                {
+                    Content = editionOption,
+                    Padding = new Thickness(5, 7, 5, 7),
+                    FontSize = 11,
+                    HorizontalAlignment = HorizontalAlignment.Stretch
+                };
+
+                editionOptionButton.Click += (_, _) => editionBox.Text = editionOption;
+                Grid.SetColumn(editionOptionButton, index);
+                editionOptionsGrid.Children.Add(editionOptionButton);
+            }
+
+            content.Children.Add(editionOptionsHeading);
+            content.Children.Add(editionOptionsGrid);
+        }
+
         content.Children.Add(skipGameFileCheckBox);
         content.Children.Add(gameFileRow);
         content.Children.Add(launchArgumentsBox);
