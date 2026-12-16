@@ -5,7 +5,7 @@ namespace CrossroadsGameLauncher.Models;
 public sealed class GameEntry
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
-    public DateTime AddedAtUtc { get; set; } = DateTime.UtcNow;
+    public DateTime? AddedAtUtc { get; set; }
     public string Title { get; set; } = "";
     public string Edition { get; set; } = "";
     public string ExecutablePath { get; set; } = "";
