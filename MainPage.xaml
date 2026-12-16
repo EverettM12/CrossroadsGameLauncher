@@ -9,6 +9,13 @@
 
     <Page.Resources>
         <CollectionViewSource x:Name="PlatformGroupedGames" IsSourceGrouped="True" />
+        <MenuFlyout x:Key="SortModeFlyout" Placement="Bottom">
+            <MenuFlyoutItem Text="Latest Additions" Tag="LatestAdditions" Click="SortModeMenuItem_Click" />
+            <MenuFlyoutItem Text="A-Z" Tag="Alphabetical" Click="SortModeMenuItem_Click" />
+            <MenuFlyoutItem Text="Most Played" Tag="MostPlayed" Click="SortModeMenuItem_Click" />
+            <MenuFlyoutItem Text="Custom" Tag="Custom" Click="SortModeMenuItem_Click" />
+            <MenuFlyoutItem Text="By Platform" Tag="Platform" Click="SortModeMenuItem_Click" />
+        </MenuFlyout>
         <ItemsPanelTemplate x:Key="LibraryTileItemsPanel">
             <ItemsWrapGrid Orientation="Horizontal" ItemWidth="214" ItemHeight="358" />
         </ItemsPanelTemplate>
@@ -79,6 +86,7 @@
                 <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" HorizontalAlignment="Right">
                     <Button
                         x:Name="SortModeButton"
+                        Click="SortModeButton_Click"
                         Width="158"
                         Height="38"
                         Content="Latest Additions"
@@ -88,17 +96,7 @@
                         BorderBrush="{StaticResource BorderBrush}"
                         BorderThickness="1"
                         CornerRadius="7"
-                        HorizontalContentAlignment="Center">
-                        <Button.Flyout>
-                            <MenuFlyout Placement="Bottom">
-                                <MenuFlyoutItem Text="Latest Additions" Tag="LatestAdditions" Click="SortModeMenuItem_Click" />
-                                <MenuFlyoutItem Text="A-Z" Tag="Alphabetical" Click="SortModeMenuItem_Click" />
-                                <MenuFlyoutItem Text="Most Played" Tag="MostPlayed" Click="SortModeMenuItem_Click" />
-                                <MenuFlyoutItem Text="Custom" Tag="Custom" Click="SortModeMenuItem_Click" />
-                                <MenuFlyoutItem Text="By Platform" Tag="Platform" Click="SortModeMenuItem_Click" />
-                            </MenuFlyout>
-                        </Button.Flyout>
-                    </Button>
+                        HorizontalContentAlignment="Center" />
                     <Button
                         x:Name="HomeTabButton"
                         Click="HomeTabButton_Click"
