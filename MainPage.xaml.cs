@@ -1933,7 +1933,8 @@ public sealed partial class MainPage : Page
     {
         bool platformManaged = existing is not null
                                && (existing.Platform.Equals("Steam", StringComparison.OrdinalIgnoreCase)
-                                   || existing.Platform.Equals("Epic", StringComparison.OrdinalIgnoreCase));
+                                   || existing.Platform.Equals("Epic", StringComparison.OrdinalIgnoreCase)
+                                   || existing.Platform.Equals("Xbox", StringComparison.OrdinalIgnoreCase));
 
         TextBox titleBox = new()
         {
@@ -2264,6 +2265,7 @@ public sealed partial class MainPage : Page
             ExecutablePath = platformManaged ? existing!.ExecutablePath : savedGamePath,
             Platform = savedPlatform,
             AppId = existing?.AppId,
+            ApplicationUserModelId = existing?.ApplicationUserModelId,
             LaunchNamespace = existing?.LaunchNamespace,
             CatalogItemId = existing?.CatalogItemId,
             InstallLocation = platformManaged ? existing!.InstallLocation : Path.GetDirectoryName(savedGamePath),
@@ -2392,6 +2394,11 @@ public sealed partial class MainPage : Page
             return "Epic Games";
         }
 
+        if (game.Platform.Equals("Xbox", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Xbox";
+        }
+
         if (game.Platform.Equals("Ryujinx", StringComparison.OrdinalIgnoreCase))
         {
             return "Ryujinx";
@@ -2406,8 +2413,9 @@ public sealed partial class MainPage : Page
         {
             "Steam" => 0,
             "Epic Games" => 1,
-            "Ryujinx" => 2,
-            _ => 3
+            "Xbox" => 2,
+            "Ryujinx" => 3,
+            _ => 4
         };
     }
 
@@ -2452,7 +2460,8 @@ public sealed partial class MainPage : Page
         }
 
         bool isPlatformManaged = game.Platform.Equals("Steam", StringComparison.OrdinalIgnoreCase)
-                                 || game.Platform.Equals("Epic", StringComparison.OrdinalIgnoreCase);
+                                 || game.Platform.Equals("Epic", StringComparison.OrdinalIgnoreCase)
+                                 || game.Platform.Equals("Xbox", StringComparison.OrdinalIgnoreCase);
 
         foreach (string ignoredPath in _preferences.IgnoredGamePaths)
         {
@@ -2485,6 +2494,13 @@ public sealed partial class MainPage : Page
                    && string.Equals(existing.LaunchArguments, candidate.LaunchArguments, StringComparison.Ordinal);
         }
 
+        if (!string.IsNullOrWhiteSpace(candidate.ApplicationUserModelId)
+            && existing.Platform.Equals("Xbox", StringComparison.OrdinalIgnoreCase)
+            && string.Equals(existing.ApplicationUserModelId, candidate.ApplicationUserModelId, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
         bool existingIsSteamEntry = existing.Platform.Equals("Steam", StringComparison.OrdinalIgnoreCase)
                                      || existing.Platform.Equals("LuaTools", StringComparison.OrdinalIgnoreCase);
         bool candidateIsSteamEntry = candidate.Platform.Equals("Steam", StringComparison.OrdinalIgnoreCase)
@@ -2504,10 +2520,12 @@ public sealed partial class MainPage : Page
         }
 
         bool existingIsPlatformManaged = existing.Platform.Equals("Steam", StringComparison.OrdinalIgnoreCase)
-                                         || existing.Platform.Equals("Epic", StringComparison.OrdinalIgnoreCase);
+                                         || existing.Platform.Equals("Epic", StringComparison.OrdinalIgnoreCase)
+                                         || existing.Platform.Equals("Xbox", StringComparison.OrdinalIgnoreCase);
 
         bool candidateIsPlatformManaged = candidate.Platform.Equals("Steam", StringComparison.OrdinalIgnoreCase)
-                                          || candidate.Platform.Equals("Epic", StringComparison.OrdinalIgnoreCase);
+                                          || candidate.Platform.Equals("Epic", StringComparison.OrdinalIgnoreCase)
+                                          || candidate.Platform.Equals("Xbox", StringComparison.OrdinalIgnoreCase);
 
         if (existingIsPlatformManaged && IsFileInside(candidate.ExecutablePath, existing.InstallLocation))
         {
