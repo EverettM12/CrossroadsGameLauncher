@@ -1389,6 +1389,7 @@ public sealed partial class MainPage : Page
             XamlRoot = XamlRoot
         };
 
+        dialog.Resources["ContentDialogMaxWidth"] = dialogWidth;
         await dialog.ShowAsync();
     }
 
